@@ -1,0 +1,15 @@
+﻿{
+    "name": "pcwatch.mojito",
+    "title": "PC Watch",
+    "version": "0.4.2",
+    "description": "Monitor your computer from your phone over the local network: CPU, RAM, disks, temperatures, fans, battery and the busiest programs, with alerts.",
+    "maintainer": "Jeff <noreply@example.invalid>",
+    "framework": "ubuntu-touch-24.04-1.x",
+    "architecture": "all",
+    "hooks": {
+        "pcwatch": {
+            "apparmor": "pcwatch.apparmor",
+            "desktop": "pcwatch.desktop"
+        }
+    }
+}

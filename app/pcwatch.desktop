@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=PC Watch
+Comment=Monitor your computer from your phone
+Exec=qmlscene qml/Main.qml
+Icon=assets/icon.svg
+Terminal=false
+Type=Application
+X-Lomiri-Touch=true
+X-Lomiri-Single-Instance=true
+X-Lomiri-Splash-Color=#0f172a
+X-Lomiri-Splash-Show-Header=false

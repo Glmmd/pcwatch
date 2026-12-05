@@ -1,0 +1,169 @@
+import QtQuick 2.12
+import Lomiri.Components 1.3
+import "."
+
+Flickable {
+    id: fl
+    property var mon
+    signal scanRequested()
+
+    readonly property real gap: units.gu(1.2)
+    readonly property int cols: width > units.gu(62) ? 2 : 1
+    readonly property real colW: (width - gap * (cols + 1)) / cols
+
+    contentHeight: grid.height + units.gu(4)
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+
+    property string testMsg: ""
+    property bool testOk: false
+
+    // one labelled slider that writes back only when the user moves it
+    component Limit: Column {
+        id: lim
+        property string label
+        property string unit: ""
+        property int from: 0
+        property int to: 100
+        property int current: 0
+        signal changed(int v)
+        width: parent.width
+        spacing: units.gu(0.3)
+        Item {
+            width: parent.width; height: ll.height
+            PLabel { id: ll; text: lim.label; color: Skin.text }
+            PLabel { anchors.right: parent.right; text: sl.value + lim.unit; color: Skin.accent }
+        }
+        Slider {
+            id: sl
+            width: parent.width
+            minimumValue: lim.from; maximumValue: lim.to; live: true
+            property bool ready: false
+            Component.onCompleted: { value = lim.current; ready = true }
+            onValueChanged: if (ready) lim.changed(Math.round(value))
+            function formatValue(v) { return Math.round(v) }
+        }
+    }
+
+    // one on/off row
+    component Toggle: Row {
+        id: tg
+        property string label
+        property bool value: false
+        signal toggled(bool v)
+        width: parent.width
+        PLabel { width: parent.width - sw.width; anchors.verticalCenter: parent.verticalCenter; text: tg.label; color: Skin.text; wrapMode: Text.Wrap }
+        Switch { id: sw; checked: tg.value; onCheckedChanged: if (checked !== tg.value) tg.toggled(checked) }
+    }
+
+    Flow {
+        id: grid
+        x: fl.gap; y: fl.gap
+        width: fl.width - fl.gap * 2
+        spacing: fl.gap
+
+        Column {
+            width: fl.colW; spacing: fl.gap
+
+            Card {
+                title: "Look"
+                PLabel { width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small; text: "Pick a style - it applies instantly." }
+                Flow {
+                    width: parent.width
+                    spacing: units.gu(1)
+                    PButton { small: true; text: "Cyber"; tone: mon.cfg.style === "cyber" ? "primary" : "neutral"; onClicked: mon.cfg.style = "cyber" }
+                    PButton { small: true; text: "Glossy"; tone: mon.cfg.style === "glossy" ? "primary" : "neutral"; onClicked: mon.cfg.style = "glossy" }
+                    PButton { small: true; text: "Glass"; tone: mon.cfg.style === "glass" ? "primary" : "neutral"; onClicked: mon.cfg.style = "glass" }
+                    PButton { small: true; text: "Flat"; tone: mon.cfg.style === "flat" ? "primary" : "neutral"; onClicked: mon.cfg.style = "flat" }
+                }
+            }
+
+            Card {
+                title: "Quick pairing"
+                PLabel {
+                    width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small
+                    text: "Run pcwatch-agent on the PC - it opens a QR code. Scan it here and the address and token are filled in for you."
+                }
+                PButton { text: "Scan QR from PC"; onClicked: fl.scanRequested() }
+                PLabel { text: "...or paste the pairing link"; color: Skin.text; textSize: Label.Small }
+                TextField {
+                    width: parent.width
+                    placeholderText: "pcwatch://pair?..."
+                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhUrlCharactersOnly
+                    onTextChanged: if (text.indexOf("pcwatch://pair?") === 0) {
+                        var t = text; text = ""
+                        fl.testMsg = "Connecting..."; fl.testOk = false
+                        mon.applyPairLink(t, function (ok, m) { fl.testOk = ok; fl.testMsg = m })
+                    }
+                }
+            }
+
+            Card {
+                title: "Your computer"
+                note: mon.cfg.name
+                PLabel {
+                    visible: mon.cfg.alt.indexOf(",") > 0
+                    width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small
+                    text: "Remembered addresses: " + mon.cfg.alt.replace(/,/g, ", ") + " (the app switches by itself if the PC's address changes)"
+                }
+                PLabel { text: "Address (IP or name)"; color: Skin.text }
+                TextField {
+                    width: parent.width
+                    text: mon.cfg.host
+                    placeholderText: "192.168.1.21"
+                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhUrlCharactersOnly
+                    onTextChanged: { if (text.trim() !== mon.cfg.host) { mon.cfg.host = text.trim(); mon.cfg.alt = "" } }
+                }
+                PLabel { text: "Port"; color: Skin.text }
+                TextField {
+                    width: parent.width
+                    text: mon.cfg.port
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    onTextChanged: { var p = parseInt(text); if (p > 0 && p < 65536) mon.cfg.port = p }
+                }
+                PLabel { text: "Pairing token"; color: Skin.text }
+                TextField {
+                    width: parent.width
+                    text: mon.cfg.token
+                    placeholderText: "10 characters shown by the agent"
+                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
+                    onTextChanged: mon.cfg.token = text.trim().toLowerCase()
+                }
+                PButton {
+                    text: "Test connection"
+                    onClicked: { fl.testMsg = "Testing..."; fl.testOk = false; mon.test(function (ok, msg) { fl.testOk = ok; fl.testMsg = msg; if (ok) mon.poll() }) }
+                }
+                PLabel { visible: fl.testMsg !== ""; text: fl.testMsg; width: parent.width; wrapMode: Text.Wrap; color: fl.testOk ? Skin.ok : Skin.bad }
+            }
+        }
+
+        Column {
+            width: fl.colW; spacing: fl.gap
+
+            Card {
+                title: "Update speed"
+                Limit { label: "Refresh every"; unit: " s"; from: 1; to: 10; current: mon.cfg.interval; onChanged: mon.cfg.interval = v }
+                PLabel {
+                    width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small
+                    text: "The PC only does work while this app is open and asking, so a slower refresh costs the PC even less."
+                }
+            }
+
+            Card {
+                title: "Alerts"
+                Toggle { label: "Alerts on"; value: mon.cfg.alertsOn; onToggled: mon.cfg.alertsOn = v }
+                Toggle { label: "Vibrate"; value: mon.cfg.vibrate; onToggled: mon.cfg.vibrate = v }
+                Toggle { label: "Keep screen on while open"; value: mon.cfg.keepOn; onToggled: mon.cfg.keepOn = v }
+                Limit { label: "CPU above"; unit: "%"; from: 50; to: 100; current: mon.cfg.cpuLimit; onChanged: mon.cfg.cpuLimit = v }
+                Limit { label: "Memory above"; unit: "%"; from: 50; to: 100; current: mon.cfg.memLimit; onChanged: mon.cfg.memLimit = v }
+                Limit { label: "Temperature above"; unit: "°C"; from: 50; to: 105; current: mon.cfg.tempLimit; onChanged: mon.cfg.tempLimit = v }
+                Limit { label: "Disk fuller than"; unit: "%"; from: 50; to: 100; current: mon.cfg.diskLimit; onChanged: mon.cfg.diskLimit = v }
+                Limit { label: "PC battery below"; unit: "%"; from: 5; to: 50; current: mon.cfg.batLimit; onChanged: mon.cfg.batLimit = v }
+                PLabel {
+                    width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small
+                    text: "An alert fires after the value stays over its limit for 3 refreshes in a row, plus when the PC stops answering or a fan reads 0 RPM while the PC is warm."
+                }
+            }
+        }
+    }
+}

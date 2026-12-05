@@ -1,0 +1,9 @@
+{
+    "policy_groups": [
+        "networking",
+        "camera",
+        "push-notification-client",
+        "keep-display-on"
+    ],
+    "policy_version": 2404.1
+}
