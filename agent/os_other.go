@@ -19,6 +19,11 @@ func battWindows(s *Status) {}
 
 func hideWindow(c *exec.Cmd) {}
 
+func reportFatal(msg string) { fmt.Fprintln(os.Stderr, msg) }
+
+// no tray on Linux: the agent simply keeps running (use -install for a systemd user service)
+func runUI() { select {} }
+
 func readThermalZones() []Temp { return nil }
 
 func unitPath() string {

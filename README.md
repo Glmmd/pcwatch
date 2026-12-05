@@ -13,8 +13,11 @@ Four visual styles (Cyber is the default): **Cyber** (AMOLED black, monospaced, 
 
 1. Build or download the agent (`scripts/build-agent.sh`, or the release binaries) and run it on the PC.
    It prints the PC's addresses, the port (8765) and a 10-character pairing token, and opens a **QR code page**.
-2. Start it automatically at login: `pcwatch-agent -install` (Windows scheduled task / Linux systemd user service);
-   `-uninstall` removes it. On Windows allow the firewall prompt for **Private networks only**.
+2. **Windows:** the agent lives in the system tray (no window). On first run it asks whether it should start with
+   Windows; you can change that any time from its tray icon (**Start with Windows**), together with **Pair a phone
+   (show QR code)** and **Quit**. It uses the per-user `Run` registry key, so no administrator rights are needed.
+   Allow the firewall prompt for **Private networks only**. (`pcwatch-agent -install` / `-uninstall` do the same from a terminal.)
+   **Linux:** `./pcwatch-agent -install` creates a systemd user service, `-uninstall` removes it.
 3. `pcwatch-agent -show` prints the details again, `-qr` reopens the pairing page, `-new-token` rotates the token.
 
 Cost to the PC: about 10-25 MB of RAM, lowest CPU priority, and **no work at all** while the phone is not asking

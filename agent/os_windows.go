@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows/registry"
 )
 
 var (
@@ -125,19 +127,92 @@ func strlen16(p *uint16) int {
 	return n
 }
 
-func doInstall() {
-	exe, _ := os.Executable()
-	out, err := exec.Command("schtasks", "/Create", "/SC", "ONLOGON", "/TN", "pcwatch-agent",
-		"/TR", `"`+exe+`"`, "/RL", "LIMITED", "/F").CombinedOutput()
-	fmt.Println(string(out))
+// ---- start with Windows: HKCU\...\Run (per user, no admin rights needed) ----
+const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+const runName = "PCWatchAgent"
+
+func autostartEnabled() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
 	if err != nil {
-		fmt.Println("install failed:", err)
+		return false
+	}
+	defer k.Close()
+	v, _, err := k.GetStringValue(runName)
+	return err == nil && v != ""
+}
+
+func setAutostart(on bool) error {
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	if !on {
+		if err := k.DeleteValue(runName); err != nil && err != registry.ErrNotExist {
+			return err
+		}
+		return nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return k.SetStringValue(runName, `"`+exe+`"`)
+}
+
+func doInstall() {
+	if err := setAutostart(true); err != nil {
+		fmt.Println("could not enable start with Windows:", err)
 		return
 	}
-	fmt.Println("Installed: starts at every login. Windows Firewall will ask once to allow it on private networks - choose Private only.")
+	fmt.Println("PC Watch agent will now start when you sign in to Windows (you can switch this off from its tray icon).")
 }
 
 func doUninstall() {
-	out, _ := exec.Command("schtasks", "/Delete", "/TN", "pcwatch-agent", "/F").CombinedOutput()
-	fmt.Println(string(out))
+	if err := setAutostart(false); err != nil {
+		fmt.Println("could not disable start with Windows:", err)
+		return
+	}
+	// older versions used a scheduled task; remove it if it exists
+	_ = exec.Command("schtasks", "/Delete", "/TN", "pcwatch-agent", "/F").Run()
+	fmt.Println("PC Watch agent will no longer start with Windows.")
+}
+
+// ---- message boxes and console (the Windows build is a GUI-subsystem program: no console window) ----
+var (
+	u32       = syscall.NewLazyDLL("user32.dll")
+	pMsgBox   = u32.NewProc("MessageBoxW")
+	pAttach   = k32.NewProc("AttachConsole")
+)
+
+const (
+	mbYesNo       = 0x00000004
+	mbIconInfo    = 0x00000040
+	mbIconError   = 0x00000010
+	mbTopmost     = 0x00040000
+	idYes         = 6
+)
+
+func msgBox(title, text string, flags uintptr) uintptr {
+	t, _ := syscall.UTF16PtrFromString(title)
+	m, _ := syscall.UTF16PtrFromString(text)
+	r, _, _ := pMsgBox.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags|mbTopmost)
+	return r
+}
+
+func reportFatal(msg string) { msgBox("PC Watch agent", msg, mbIconError) }
+
+func askYesNo(title, text string) bool { return msgBox(title, text, mbYesNo|mbIconInfo) == idYes }
+
+// When started from a terminal (e.g. `pcwatch-agent -show`) print into that terminal.
+func init() {
+	if h, err := syscall.GetStdHandle(syscall.STD_OUTPUT_HANDLE); err == nil && h != 0 && h != syscall.InvalidHandle {
+		return // output is already redirected somewhere (pipe/file): keep it
+	}
+	if r, _, _ := pAttach.Call(^uintptr(0)); r == 0 { // ATTACH_PARENT_PROCESS = -1
+		return
+	}
+	if f, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0); err == nil {
+		os.Stdout, os.Stderr = f, f
+	}
 }

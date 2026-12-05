@@ -5,6 +5,7 @@ cd "$(dirname "$0")/../agent"
 mkdir -p ../dist
 for t in windows/amd64 linux/amd64 linux/arm64; do
   os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=.exe
-  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "../dist/pcwatch-agent-$os-$arch$ext" .
+  flags="-s -w"; [ "$os" = windows ] && flags="-s -w -H=windowsgui"   # Windows: tray app, no console window
+  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$flags" -o "../dist/pcwatch-agent-$os-$arch$ext" .
   echo "built dist/pcwatch-agent-$os-$arch$ext"
 done

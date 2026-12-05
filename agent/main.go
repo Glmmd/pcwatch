@@ -28,8 +28,16 @@ import (
 )
 
 type config struct {
-	Token string `json:"token"`
-	Port  int    `json:"port"`
+	Token          string `json:"token"`
+	Port           int    `json:"port"`
+	AutostartAsked bool   `json:"autostartAsked"` // Windows: the "start with Windows?" question was already answered
+}
+
+func saveConfig() {
+	p := cfgPath()
+	_ = os.MkdirAll(filepath.Dir(p), 0o700)
+	j, _ := json.MarshalIndent(cfg, "", "  ")
+	_ = os.WriteFile(p, j, 0o600)
 }
 
 type Temp struct {
@@ -385,8 +393,11 @@ func main() {
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       30 * time.Second,
 	}
-	if err := srv.ListenAndServe(); err != nil {
-		fmt.Fprintln(os.Stderr, "server:", err)
-		os.Exit(1)
-	}
+	go func() {
+		if err := srv.ListenAndServe(); err != nil {
+			reportFatal(fmt.Sprintf("PC Watch agent could not listen on port %d.\n\n%v\n\nIs it already running? Look for its icon in the system tray.", cfg.Port, err))
+			os.Exit(1)
+		}
+	}()
+	runUI() // Windows: tray icon (blocks until Quit); elsewhere: just keeps running
 }
