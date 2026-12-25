@@ -30,6 +30,8 @@ Item {
         property bool popups: true
         property bool vibrate: true
         property bool keepOn: false
+        property bool fullScreen: true   // hide the phone's top bar
+        property bool screensVertical: false   // Brightness widget: upright sliders
         property string layoutL: ""    // Home widgets and their places, sideways
         property string layoutP: ""    // and upright
         property int notesCleared: 0   // notifications up to this time are hidden

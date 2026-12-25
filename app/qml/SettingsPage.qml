@@ -80,6 +80,7 @@ Flickable {
                     PButton { small: true; text: "Glass"; tone: mon.cfg.style === "glass" ? "primary" : "neutral"; onClicked: mon.cfg.style = "glass" }
                     PButton { small: true; text: "Flat"; tone: mon.cfg.style === "flat" ? "primary" : "neutral"; onClicked: mon.cfg.style = "flat" }
                 }
+                Toggle { label: "Hide the phone's top bar"; value: mon.cfg.fullScreen; onToggled: mon.cfg.fullScreen = v }
             }
 
             Card {

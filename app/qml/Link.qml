@@ -21,6 +21,8 @@ Item {
     property int seenPrompts: 0
     property bool polling: false
     property var mixer: []
+    property var screens: null       // monitors and their brightness, once asked for
+    property bool screensOld: false  // the agent is too old to list them
     property var allNotes: []
     // what was cleared stays cleared on this phone (nothing is removed on the PC)
     readonly property var notes: {
@@ -89,6 +91,7 @@ Item {
 
     function take(r, sent) {
         if (sent !== gen && state_) { r.media = state_.media; r.audio = state_.audio }
+        if (r.screens && sent === gen) screens = r.screens
         state_ = r
         if (r.mixer) mixer = r.mixer
         if (r.notes) takeNotes(r.notes)
@@ -142,8 +145,16 @@ Item {
         }
     }
 
+    function readScreens() {
+        call({ op: "screens" }, function (r) { if (r) screensOld = !r.screens })
+    }
+
     // show the expected result at once; the PC's reply confirms it
     function guess(op, id, value) {
+        if (op === "bright" && screens) {
+            screens = screens.map(function (s) { return s.id === id ? { id: s.id, name: s.name, level: value } : s })
+            return
+        }
         if (!state_) return
         var c = {}, k
         for (k in state_) c[k] = state_[k]

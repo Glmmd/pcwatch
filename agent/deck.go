@@ -175,7 +175,9 @@ func dispatch(r request) map[string]any {
 		err = toggleMute(true)
 	case "answer":
 		msg = answerPrompt(r.ID, r.Allow)
-	case "notes", "mixer":
+	case "notes", "mixer", "screens":
+	case "bright":
+		err = setScreen(r.ID, max(0, min(100, r.Value)))
 	case "appvol":
 		err = setAppVolume(r.ID, max(0, min(100, r.Value)))
 	case "appmute":
@@ -204,6 +206,8 @@ func dispatch(r request) map[string]any {
 		out["notes"] = noteList()
 	case "mixer", "appvol", "appmute":
 		out["mixer"] = appVolumes()
+	case "screens", "bright":
+		out["screens"] = screenList()
 	}
 	return out
 }

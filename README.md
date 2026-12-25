@@ -8,6 +8,13 @@ buttons, follow Claude Code and see the PC's notifications. It works over your o
 * **pcwatch-agent** (`agent/`): a small single-file program that runs on the PC (Windows or Linux).
 * **PC Watch** (`app/`): the app on the phone (Ubuntu Touch 24.04).
 
+## New in 0.12
+
+* **Brightness widget:** one slider for each monitor of the PC, lying or upright. Add it with **+ Widget** while
+  arranging Home; the round arrow button on it switches between the two. It needs agent 0.12 or newer on the PC, so
+  update the agent together with the app.
+* **Full screen:** the app now hides the phone's top bar. Switch it off under **Settings** > **Look**.
+
 ## Screenshots
 
 | Home | Arranging Home |
@@ -47,6 +54,7 @@ Widgets and buttons on a grid that you arrange yourself (see [Arranging Home](#a
 | Clock | Time, date and the weather now, the PC's name and whether it is connected by Wi-Fi or USB |
 | Media | What is playing on the PC, its position, play / pause, previous, next and the volume |
 | Claude Code | What Claude is working on right now and whether it is working or waiting for you |
+| Brightness | One brightness slider for each monitor of the PC, lying or upright (the ↕ button on the widget while arranging) |
 | PC | Processor, graphics temperature, memory and network in one small tile |
 | Shortcuts | Several Deck buttons together |
 | Forecast | The weather ahead |
@@ -86,13 +94,15 @@ choose **Allow once**, **Deny** or **Answer on the PC**. The app comes to the fr
 * **App volumes** and **Home server**.
 * **Busiest programs**: sorted by processor or memory, with **End** to close one (two taps).
 * **Alerts**: what is wrong right now and a history of what was.
-* **Settings**: theme, night clock, pairing, home server login, refresh speed, vibration, keep screen on and alert limits.
+* **Settings**: theme, hiding the phone's top bar, night clock, pairing, home server login, refresh speed, vibration, keep screen on and alert limits.
 
 ### While it sits on your desk
 
 * A dim **night clock** during the hours you set, or while the PC is locked.
 * A banner and vibration when the processor, memory, temperature, disk or battery passes your limit, the PC stops
   answering or a fan stops.
+* It runs full screen, hiding the phone's top bar. A swipe down from the top edge still opens the phone's menus;
+  switch this off in **Settings** > **Look**.
 * It can keep the screen on, and it uses the USB cable instead of Wi-Fi by itself when one is connected.
 
 ### Arranging Home
@@ -111,6 +121,8 @@ Hold a widget, or tap the gear.
 * Deck buttons in `deck.json` can be of type `app`, `url`, `keys`, `lock` or `sleep`. The phone only sends the button's
   id; what it runs is defined on the PC. On Linux, `keys` needs `ydotool` (Wayland) or `xdotool` (X11), and app
   volumes need `pactl`.
+* Brightness: on Windows, external monitors need DDC/CI switched on in the monitor's own menu (some turn it off in HDR
+  mode). On Linux, the laptop screen works as it is; external monitors need `ddcutil` with access to `/dev/i2c-*`.
 * Alerts (CPU, memory, temperature, disk, battery, PC not answering, stopped fan) show as a banner and vibration while
   the app is open. Set the limits in Settings.
 

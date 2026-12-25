@@ -1,4 +1,5 @@
 import QtQuick 2.12
+import QtQuick.Window 2.2
 import Lomiri.Components 1.3
 import "."
 
@@ -27,6 +28,15 @@ MainView {
     }
 
     Monitor { id: mon }
+
+    // full screen hides the top bar; a swipe down from the top edge still opens the phone's menus
+    function applyScreen() {
+        var w = root.Window.window
+        if (w) w.visibility = mon.cfg.fullScreen ? Window.FullScreen : Window.AutomaticVisibility
+    }
+    // after a moment: qmlscene shows the window only once the app has loaded, which would undo it
+    Timer { interval: 300; running: true; onTriggered: root.applyScreen() }
+    Connections { target: mon.cfg; onFullScreenChanged: root.applyScreen() }
     Casa { id: casa; mon: mon; active: (root.tab === 3 && root.sub === "server") || (root.tab === 1 && root.ovServer) || (root.tab === 0 && (mon.cfg.layoutL + mon.cfg.layoutP + mon.cfg.home).indexOf("server") >= 0) }
     Weather { id: weather; mon: mon }
     Tools { id: tools; mon: mon; link: link }

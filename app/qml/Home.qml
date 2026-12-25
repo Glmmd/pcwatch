@@ -32,6 +32,7 @@ Item {
         { id: "clock", name: "Clock", l: [4, 4], p: [4, 3], min: [2, 2] },
         { id: "media", name: "Media", l: [4, 3], p: [4, 2], min: [2, 2] },
         { id: "claude", name: "Claude Code", l: [4, 3], p: [4, 3], min: [2, 1] },
+        { id: "screens", name: "Brightness", l: [4, 2], p: [4, 2], min: [2, 2] },
         { id: "pc", name: "PC", l: [2, 2], p: [2, 2], min: [2, 1] },
         { id: "shortcuts", name: "Shortcuts", l: [4, 2], p: [4, 2], min: [2, 1] },
         { id: "forecast", name: "Forecast", l: [4, 2], p: [4, 2], min: [2, 2] },
@@ -58,7 +59,9 @@ Item {
     // single deck buttons have ids like key_mute or key_run-<shortcut>
     function info(id) {
         if (id.indexOf("key_") === 0) return { id: id, l: [1, 1], p: [1, 1], min: [1, 1] }
-        for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]
+        for (var i = 0; i < all.length; i++) if (all[i].id === id)
+            // upright sliders also fit in a narrow tile
+            return id === "screens" && mon.cfg.screensVertical ? { id: id, l: all[i].l, p: all[i].p, min: [1, 2] } : all[i]
         return null
     }
     function keyOf(wid) {
@@ -202,7 +205,7 @@ Item {
                 Loader {
                     anchors.fill: parent
                     sourceComponent: slot.wid.indexOf("key_") === 0 ? cKey : ({ pc: cPc, clock: cClock, media: cMedia, claude: cClaude, shortcuts: cKeys,
-                        forecast: cForecast, notes: cNotes, notifs: cNotifs, server: cServer, timer: cTimer, pomodoro: cPomo })[slot.wid]
+                        forecast: cForecast, screens: cScreens, notes: cNotes, notifs: cNotifs, server: cServer, timer: cTimer, pomodoro: cPomo })[slot.wid]
                     onLoaded: if (slot.wid.indexOf("key_") === 0) item.wid = slot.wid
                 }
 
@@ -238,6 +241,14 @@ Item {
                         width: units.gu(3.4); height: width; radius: width / 2; color: Skin.bad
                         PLabel { anchors.centerIn: parent; text: "✕"; color: "white" }
                         MouseArea { anchors.fill: parent; anchors.margins: -units.gu(0.6); onClicked: home.remove(slot.wid) }
+                    }
+                    // sliders lying or standing
+                    Rectangle {
+                        visible: slot.wid === "screens"
+                        anchors { right: parent.right; top: parent.top; margins: units.gu(0.5) }
+                        width: units.gu(3.4); height: width; radius: width / 2; color: Skin.accent
+                        PLabel { anchors.centerIn: parent; text: home.mon.cfg.screensVertical ? "↔" : "↕"; color: "#06080b"; textSize: Label.Large }
+                        MouseArea { anchors.fill: parent; anchors.margins: -units.gu(0.6); onClicked: home.mon.cfg.screensVertical = !home.mon.cfg.screensVertical }
                     }
                     Rectangle {
                         anchors { right: parent.right; bottom: parent.bottom; margins: units.gu(0.4) }
@@ -298,6 +309,11 @@ Item {
         caption: "Claude Code"; tint: "#fb923c"
         onHeld: home.editing = true
         HomeClaude { anchors.fill: parent; link: home.link; k: parent.parent.k }
+    } }
+    Component { id: cScreens; HomeTile {
+        caption: "Brightness"; tint: "#facc15"
+        onHeld: home.editing = true
+        HomeScreens { anchors.fill: parent; link: home.link; vertical: home.mon.cfg.screensVertical }
     } }
     Component { id: cPc; HomeTile {
         caption: "PC"; tint: "#2dd4bf"
