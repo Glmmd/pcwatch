@@ -1,8 +1,8 @@
 {
     "name": "pcwatch.mojito",
     "title": "PC Watch",
-    "version": "0.4.2",
-    "description": "Monitor your computer from your phone over the local network: CPU, RAM, disks, temperatures, fans, battery and the busiest programs, with alerts.",
+    "version": "0.11.0",
+    "description": "Monitor your computer from your phone over the local network: CPU, RAM, disks, temperatures, fans, battery, the busiest programs and your CasaOS home server, with alerts.",
     "maintainer": "Glmmd <259533830+Glmmd@users.noreply.github.com>",
     "framework": "ubuntu-touch-24.04-1.x",
     "architecture": "all",

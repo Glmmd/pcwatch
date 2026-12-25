@@ -21,7 +21,7 @@ Item {
     Behavior on scale { NumberAnimation { duration: Skin.fast; easing.type: Easing.OutCubic } }
 
     readonly property color base: Skin.toneColor(tone)
-    readonly property real r: Skin.cyber ? units.gu(0.6) : Skin.flat ? units.gu(1) : height / 2.4
+    readonly property real r: Skin.panel ? height / 2 : Skin.cyber ? units.gu(0.6) : Skin.flat ? units.gu(1) : height / 2.4
     readonly property bool shiny: Skin.glossy || Skin.glass
 
     Rectangle {      // soft drop shadow
@@ -34,10 +34,10 @@ Item {
         id: face
         anchors.fill: parent
         radius: b.r
-        border.width: Skin.flat ? 0 : 1
+        border.width: Skin.flat || Skin.panel ? 0 : 1
         border.color: Skin.cyber ? b.base : Skin.glass ? Qt.rgba(1, 1, 1, 0.45) : Qt.darker(b.base, 1.9)
         color: Skin.cyber ? Qt.rgba(b.base.r, b.base.g, b.base.b, ma.pressed ? 0.32 : 0.10)
-             : Skin.flat ? b.base : "transparent"
+             : Skin.flat ? b.base : Skin.panel ? (ma.pressed ? Qt.lighter(b.base, 1.3) : b.base) : "transparent"
         Behavior on color { ColorAnimation { duration: 120 } }
         gradient: Skin.glossy ? metal : (Skin.glass ? glassFill : null)
 

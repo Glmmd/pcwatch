@@ -68,6 +68,7 @@ func pairLink() string {
 	q.Set("p", fmt.Sprint(cfg.Port))
 	q.Set("t", cfg.Token)
 	q.Set("n", hostName)
+	q.Set("k", cfg.Key)
 	return "pcwatch://pair?" + q.Encode()
 }
 

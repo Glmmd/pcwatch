@@ -13,14 +13,34 @@ Item {
         property string host: ""
         property int port: 8765
         property string token: ""
+        property string key: ""         // 256-bit key from the QR code, for controls and the Claude panel
+        property string city: ""        // weather
+        property real lat: 0
+        property real lon: 0
+        property string notes: ""
+        property int uiRev: 0
         property string name: ""        // PC name, remembered from pairing
         property string alt: ""         // every address from the pairing code, best first
-        property string style: "cyber"  // cyber | glossy | glass | flat
+        property string casaHost: ""    // home server (CasaOS) address, e.g. 192.168.1.30
+        property string casaUser: ""
+        property string casaPass: ""
+        property string style: "panel"  // panel | cyber | glossy | glass | flat
         property int interval: 2
         property bool alertsOn: true
         property bool popups: true
         property bool vibrate: true
         property bool keepOn: false
+        property string layoutL: ""    // Home widgets and their places, sideways
+        property string layoutP: ""    // and upright
+        property int notesCleared: 0   // notifications up to this time are hidden
+        property string notesGone: ""  // and these single ones
+        property bool night: true       // dim clock between these hours
+        property int nightFrom: 23
+        property int nightTo: 7
+        property bool nightLocked: true // and while the PC is locked
+        property string home: ""       // Home widgets, comma separated ("" = the default preset)
+        property string usbHost: ""    // the PC's address on the USB cable, while it works
+        property string addrs: ""      // every address the PC reported
         property int cpuLimit: 90
         property int memLimit: 90
         property int tempLimit: 85
@@ -32,6 +52,13 @@ Item {
 
     // ---- live state ----
     property var status: null
+    // The cable wins over Wi-Fi: Link.qml sets usbHost once the PC answers there.
+    readonly property string host: st.usbHost !== "" ? st.usbHost : st.host
+    readonly property bool usb: host.indexOf("10.15.19.") === 0
+    property bool keepAwake: false     // Claude is working or asking: don't let the screen switch off
+    onKeepAwakeChanged: applyKeepOn()
+    property bool nightAwake: false    // the night clock is showing
+    onNightAwakeChanged: applyKeepOn()
     property bool online: false
     property bool everOnline: false
     property int failures: 0
@@ -61,6 +88,7 @@ Item {
     property var buzz: null
     property var screenSaver: null
     Component.onCompleted: {
+        if (st.uiRev < 1) { st.style = "panel"; st.uiRev = 1 }   // the new look; the old ones stay in Settings
         // NOTE: a Qt.labs.platform SystemTrayIcon was tried for system notifications; it was
         // followed by a Lomiri shell crash when the app closed, so it is deliberately not used.
         try {
@@ -70,18 +98,18 @@ Item {
     }
     // Only touch the screensaver API when the user turns "keep screen on" on (created lazily).
     function applyKeepOn() {
-        if (!screenSaver && st.keepOn) {
+        if (!screenSaver && (st.keepOn || keepAwake || nightAwake)) {
             try {
                 screenSaver = Qt.createQmlObject('import QtQuick 2.12; import QtSystemInfo 5.0; ScreenSaver { screenSaverEnabled: true }', mon, "ss")
             } catch (e) { console.log("pcwatch: no screensaver control: " + e) }
         }
-        if (screenSaver) screenSaver.screenSaverEnabled = !st.keepOn
+        if (screenSaver) screenSaver.screenSaverEnabled = !(st.keepOn || keepAwake || nightAwake)
     }
     Connections { target: st; onKeepOnChanged: mon.applyKeepOn() }
 
     // ---- http ----
     function url(path) {
-        return "http://" + st.host + ":" + st.port + path + (path.indexOf("?") < 0 ? "?" : "&") + "t=" + encodeURIComponent(st.token)
+        return "http://" + host + ":" + st.port + path + (path.indexOf("?") < 0 ? "?" : "&") + "t=" + encodeURIComponent(st.token)
     }
     function get(path, ok, fail) {
         var x = new XMLHttpRequest()
@@ -116,9 +144,10 @@ Item {
         }, function (msg) {
             busy = false
             failures++; error = msg
+            if (st.usbHost !== "") st.usbHost = ""     // cable pulled: back to Wi-Fi
             if (failures >= 2) online = false
             if (failures >= 2 && failures % 4 === 2) rediscover()
-            if (failures === 3 && everOnline) raise("offline", "bad", "PC unreachable", msg + " (" + st.host + ")")
+            if (failures === 3 && everOnline) raise("offline", "bad", "PC unreachable", msg + " (" + host + ")")
         })
     }
     function pollProcs() {
@@ -152,7 +181,7 @@ Item {
         }
         var port = parseInt(o.p)
         if (!o.h || !o.t || !(port > 0 && port < 65536)) return null
-        return { hosts: o.h.split(",").filter(function (h) { return /^[0-9a-zA-Z.\-]+$/.test(h) }), port: port, token: o.t, name: o.n || "" }
+        return { hosts: o.h.split(",").filter(function (h) { return /^[0-9a-zA-Z.\-]+$/.test(h) }), port: port, token: o.t, key: /^[0-9a-f]{64}$/.test(o.k || "") ? o.k : "", name: o.n || "" }
     }
     // Asks every address at once but prefers earlier ones in the list (Wi-Fi/LAN addresses come first,
     // a USB-cable address can answer fastest yet vanish when unplugged). Calls cb(host or "").
@@ -186,7 +215,10 @@ Item {
         if (!p || p.hosts.length === 0) { done(false, "That is not a PC Watch code"); return }
         st.port = p.port
         st.token = p.token
+        st.key = p.key
         st.name = p.name
+        st.usbHost = ""
+        st.addrs = p.hosts.join(",")
         st.alt = p.hosts.join(",")
         chooseHost(p.hosts, p.port, p.token, function (h) {
             if (h !== "") {
@@ -266,8 +298,8 @@ Item {
         rule("disk", "warn", "Disk almost full", worst ? worst.mount + " at " + Math.round(worst.percent) + "%" : "", worst && worst.percent >= st.diskLimit, !worst || worst.percent < st.diskLimit - 2)
         var stopped = null
         for (var f = 0; f < s.fans.length; f++)
-            if (s.fans[f].rpm === 0 && maxT >= 60) stopped = s.fans[f]
-        rule("fan", "bad", "Fan stopped", stopped ? stopped.name + " reads 0 RPM while the PC is warm" : "", stopped !== null, stopped === null)
+            if (s.fans[f].rpm === 0 && maxT >= 75) stopped = s.fans[f]   // laptop fans often rest below ~70 °C
+        rule("fan", "bad", "Fan stopped", stopped ? stopped.name + " reads 0 RPM while the PC is hot" : "", stopped !== null, stopped === null)
         rule("battery", "warn", "PC battery low", s.battery + "%", s.battery >= 0 && s.battery <= st.batLimit && !s.charging, s.battery < 0 || s.charging || s.battery > st.batLimit + 5)
     }
     function notify(title, text) {

@@ -3,10 +3,11 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -19,39 +20,28 @@ func battWindows(s *Status) {}
 
 func hideWindow(c *exec.Cmd) {}
 
-func reportFatal(msg string) { fmt.Fprintln(os.Stderr, msg) }
-
-// no tray on Linux: the agent simply keeps running (use -install for a systemd user service)
-func runUI() { select {} }
-
 func readThermalZones() []Temp { return nil }
 
-func unitPath() string {
-	d, _ := os.UserConfigDir()
-	return filepath.Join(d, "systemd", "user", "pcwatch-agent.service")
-}
-
-func doInstall() {
-	exe, _ := os.Executable()
-	unit := "[Unit]\nDescription=pcwatch agent\n\n[Service]\nExecStart=" + exe +
-		"\nNice=19\nCPUSchedulingPolicy=idle\nMemoryMax=64M\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n"
-	_ = os.MkdirAll(filepath.Dir(unitPath()), 0o755)
-	if err := os.WriteFile(unitPath(), []byte(unit), 0o644); err != nil {
-		fmt.Println("install failed:", err)
-		return
-	}
-	_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
-	out, err := exec.Command("systemctl", "--user", "enable", "--now", "pcwatch-agent").CombinedOutput()
-	fmt.Println(string(out))
+// prettyOSName: "CachyOS Linux" from /etc/os-release (gopsutil gives "cachyos" with no version on rolling distros).
+func prettyOSName() string {
+	b, err := os.ReadFile("/etc/os-release")
 	if err != nil {
-		fmt.Println("enable failed:", err)
-		return
+		return ""
 	}
-	fmt.Println("Installed: starts at every login. If a firewall is active, allow TCP port 8765 from your LAN only.")
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "PRETTY_NAME=") {
+			return strings.Trim(strings.TrimPrefix(l, "PRETTY_NAME="), `"'`)
+		}
+	}
+	return ""
 }
 
-func doUninstall() {
-	_ = exec.Command("systemctl", "--user", "disable", "--now", "pcwatch-agent").Run()
-	_ = os.Remove(unitPath())
-	fmt.Println("removed")
+// isKernelThread: Linux kernel threads (kworker, ksoftirqd...) have an empty command line. They are not
+// programs the user can recognise, so the busiest-programs list skips them.
+func isKernelThread(pid int32) bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(int(pid)) + "/cmdline")
+	return err == nil && len(b) == 0
 }

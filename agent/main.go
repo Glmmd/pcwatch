@@ -1,4 +1,4 @@
-// pcwatch-agent: tiny read-only system monitor for Windows and Linux.
+// pcwatch-agent: tiny system monitor and control deck for Windows and Linux.
 // Does no work while idle: every sample is taken on demand when a client polls.
 package main
 
@@ -16,6 +16,7 @@ import (
 	"runtime/debug"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,10 +31,36 @@ import (
 type config struct {
 	Token          string `json:"token"`
 	Port           int    `json:"port"`
-	AutostartAsked bool   `json:"autostartAsked"` // Windows: the "start with Windows?" question was already answered
+	AutostartAsked bool   `json:"autostartAsked"` // the "start at login?" question was already answered
+	FansBroken     bool   `json:"fansBroken"`     // this PC's fan driver reports 0 RPM for spinning fans (see cooling.go)
+	Key            string `json:"key"`            // 256-bit key for the encrypted channel (secure.go)
+	Approvals      bool   `json:"approvals"`      // the phone may answer Claude Code permission prompts
+	Notifications  bool   `json:"notifications"`  // the phone is shown this PC's notifications
 }
 
 func saveConfig() {
+	// the approvals switch can be changed from the command line while the agent runs: keep what is on disk
+	if b, err := os.ReadFile(cfgPath()); err == nil {
+		var d config
+		if json.Unmarshal(b, &d) == nil {
+			cfg.Approvals = d.Approvals
+			cfg.Notifications = d.Notifications
+		}
+	}
+	writeConfig()
+}
+
+// cfgSwitchesRead picks up switches changed from the command line while the agent runs.
+func cfgSwitchesRead() {
+	if b, err := os.ReadFile(cfgPath()); err == nil {
+		var d config
+		if json.Unmarshal(b, &d) == nil {
+			cfg.Notifications = d.Notifications
+		}
+	}
+}
+
+func writeConfig() {
 	p := cfgPath()
 	_ = os.MkdirAll(filepath.Dir(p), 0o700)
 	j, _ := json.MarshalIndent(cfg, "", "  ")
@@ -53,7 +80,23 @@ type Disk struct {
 	Total   uint64  `json:"total"`
 	Used    uint64  `json:"used"`
 	Percent float64 `json:"percent"`
+	path    string  // real mount point (Mount is the display name)
 }
+
+// diskName: removable drives are shown by their name ("SSD", not "/run/media/user/SSD").
+func diskName(mp string) string {
+	for _, pre := range []string{"/run/media/", "/media/"} {
+		if strings.HasPrefix(mp, pre) {
+			parts := strings.Split(strings.TrimPrefix(mp, pre), "/")
+			if len(parts) >= 2 { // /run/media/<user>/<label>
+				return strings.Join(parts[1:], "/")
+			}
+			return parts[0]
+		}
+	}
+	return mp
+}
+
 type Status struct {
 	Host      string    `json:"host"`
 	OS        string    `json:"os"`
@@ -74,6 +117,7 @@ type Status struct {
 	Charging  bool      `json:"charging"`
 	At        int64     `json:"at"`
 	Sensors   string    `json:"sensors"` // where temps/fans came from
+	Cooling   []Cool    `json:"cooling"` // CPU / GPU / board with their fans (what the phone shows)
 }
 
 var (
@@ -117,8 +161,11 @@ func loadConfig() {
 		cfg.Token = string(t)
 		firstRun = true
 		_ = os.MkdirAll(filepath.Dir(p), 0o700)
-		j, _ := json.MarshalIndent(cfg, "", "  ")
-		_ = os.WriteFile(p, j, 0o600)
+		saveConfig()
+	}
+	if len(cfg.Key) != 64 {
+		cfg.Key = randHex(32)
+		saveConfig()
 	}
 }
 
@@ -155,14 +202,23 @@ func sample() Status {
 		s.SwapTotal, s.SwapUsed = sw.Total, sw.Used
 	}
 	if parts, err := disk.Partitions(false); err == nil {
-		seen := map[string]bool{}
+		// One entry per device: btrfs subvolumes and bind mounts show the same drive under many paths
+		// ("/", "/home", "/var/log"...); keep the shortest path for it.
+		byDev := map[string]int{}
 		for _, p := range parts {
-			if seen[p.Mountpoint] {
+			key := p.Device
+			if key == "" || !strings.HasPrefix(key, "/dev/") {
+				key = p.Mountpoint // Windows drive letters, network shares...
+			}
+			if i, ok := byDev[key]; ok {
+				if len(p.Mountpoint) < len(s.Disks[i].path) {
+					s.Disks[i].path, s.Disks[i].Mount = p.Mountpoint, diskName(p.Mountpoint)
+				}
 				continue
 			}
-			seen[p.Mountpoint] = true
 			if u, err := disk.Usage(p.Mountpoint); err == nil && u.Total > 1<<30 {
-				s.Disks = append(s.Disks, Disk{p.Mountpoint, u.Total, u.Used, u.UsedPercent})
+				byDev[key] = len(s.Disks)
+				s.Disks = append(s.Disks, Disk{diskName(p.Mountpoint), u.Total, u.Used, u.UsedPercent, p.Mountpoint})
 			}
 		}
 	}
@@ -197,6 +253,7 @@ var (
 	pcache  []byte
 	pcacheK string
 	pcacheT time.Time
+	kthread = map[int32]bool{}
 )
 
 type Proc struct {
@@ -214,9 +271,43 @@ func topProcs(sortBy string, n int) []byte {
 		return pcache
 	}
 	ps, _ := process.Processes()
-	now := time.Now()
+	// skip what is not a program: PID 0 and, on Linux, kernel threads (cached: a PID's kind never changes)
+	live := make(map[int32]bool, len(ps))
+	kept := ps[:0]
+	for _, p := range ps {
+		live[p.Pid] = true
+		kt, ok := kthread[p.Pid]
+		if !ok {
+			kt = isKernelThread(p.Pid)
+			kthread[p.Pid] = kt
+		}
+		if p.Pid != 0 && !kt {
+			kept = append(kept, p)
+		}
+	}
+	for pid := range kthread {
+		if !live[pid] {
+			delete(kthread, pid)
+		}
+	}
+	ps = kept
 	ncpu := float64(runtime.NumCPU())
 	idle := time.Since(pcacheT) > 8*time.Second
+	first := idle
+	if idle {
+		// CPU % needs two readings: take one now and the real one a moment later, so the first answer
+		// after opening the tab is already sorted by actual CPU use (not all 0 %).
+		pprev = make(map[int32]procPrev, len(ps))
+		t0 := time.Now()
+		for _, p := range ps {
+			if t, err := p.Times(); err == nil {
+				pprev[p.Pid] = procPrev{t.User + t.System, t0}
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+		idle = false
+	}
+	now := time.Now()
 	next := make(map[int32]procPrev, len(ps))
 	type row struct {
 		p   *process.Process
@@ -225,9 +316,6 @@ func topProcs(sortBy string, n int) []byte {
 	}
 	rows := make([]row, 0, len(ps))
 	for _, p := range ps {
-		if p.Pid == 0 {
-			continue
-		}
 		var r row
 		r.p = p
 		if t, err := p.Times(); err == nil {
@@ -266,7 +354,7 @@ func topProcs(sortBy string, n int) []byte {
 		}
 		out = append(out, Proc{r.p.Pid, name, r.cpu, float64(m) / 1048576})
 	}
-	b, _ := json.Marshal(map[string]any{"sort": sortBy, "procs": out, "at": now.Unix(), "first": idle})
+	b, _ := json.Marshal(map[string]any{"sort": sortBy, "procs": out, "at": now.Unix(), "first": first})
 	pcache, pcacheK, pcacheT = b, key, now
 	return b
 }
@@ -323,17 +411,45 @@ func lanIPs() []string {
 }
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "hook" || os.Args[1] == "statusline") {
+		claudeClient(os.Args[1]) // called by Claude Code
+		return
+	}
 	show := flag.Bool("show", false, "print connection details and exit")
 	install := flag.Bool("install", false, "start automatically at login")
 	uninstall := flag.Bool("uninstall", false, "remove autostart")
 	qr := flag.Bool("qr", false, "open the pairing QR page in the browser")
 	reset := flag.Bool("new-token", false, "generate a new pairing token")
+	background := flag.Bool("background", false, "start quietly in the tray (used by start-at-login)")
+	claude := flag.String("claude", "", "on/off: show Claude Code sessions on the phone (edits Claude Code's settings)")
+	approve := flag.String("claude-approve", "", "on/off: let the phone answer Claude Code permission prompts")
+	notify := flag.String("notifications", "", "on/off: show this PC's notifications on the phone")
 	flag.Parse()
 
 	if *reset {
 		_ = os.Remove(cfgPath())
 	}
 	loadConfig()
+	if *claude == "on" || *claude == "off" {
+		exe, _ := os.Executable()
+		note, err := claudeLink(*claude == "on", exe)
+		if err != nil {
+			fmt.Println("Claude Code:", err)
+			os.Exit(1)
+		}
+		fmt.Println("Claude Code panel is now", *claude, "- restart running Claude Code sessions.", note)
+		return
+	}
+	if *approve == "on" || *approve == "off" {
+		setApprovals(*approve == "on")
+		fmt.Println("Answering Claude Code prompts from the phone is now", *approve)
+		return
+	}
+	if *notify == "on" || *notify == "off" {
+		setNotifications(*notify == "on")
+		fmt.Println("Showing notifications on the phone is now", *notify)
+		return
+	}
 	if *install {
 		doInstall()
 		return
@@ -345,7 +461,10 @@ func main() {
 	hi, _ := host.Info()
 	if hi != nil {
 		hostName = hi.Hostname
-		osName = hi.Platform + " " + hi.PlatformVersion
+		osName = strings.TrimSpace(hi.Platform + " " + hi.PlatformVersion)
+	}
+	if n := prettyOSName(); n != "" {
+		osName = n
 	}
 	if hostName == "" {
 		hostName, _ = os.Hostname()
@@ -363,9 +482,20 @@ func main() {
 	debug.SetGCPercent(50)
 	debug.SetMemoryLimit(48 << 20)
 
+	// Already running? Starting it again just shows the pairing page instead of failing on the busy port.
+	if agentRunning() {
+		fmt.Println("PC Watch agent is already running - opening the pairing page.")
+		if !*background {
+			openPairPage()
+		}
+		return
+	}
+
 	mux := http.NewServeMux()
 	registerPair(mux)
-	if firstRun || *qr {
+	registerClaude(mux)
+	mux.HandleFunc("/api/s", secureHandler)
+	if firstRun || *qr || (openPairOnLaunch && !*background) {
 		go func() { time.Sleep(1200 * time.Millisecond); openPairPage() }()
 	}
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
@@ -399,5 +529,17 @@ func main() {
 			os.Exit(1)
 		}
 	}()
-	runUI() // Windows: tray icon (blocks until Quit); elsewhere: just keeps running
+	runUI(*background) // Windows/Linux: tray icon (blocks until Quit); elsewhere: just keeps running
+}
+
+// agentRunning reports whether a PC Watch agent already answers on our port on this PC.
+func agentRunning() bool {
+	c := http.Client{Timeout: 1500 * time.Millisecond}
+	r, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/api/ping", cfg.Port))
+	if err != nil {
+		return false
+	}
+	defer r.Body.Close()
+	var v struct{ App string }
+	return json.NewDecoder(r.Body).Decode(&v) == nil && v.App == "pcwatch"
 }

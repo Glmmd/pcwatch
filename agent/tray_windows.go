@@ -12,8 +12,11 @@ import (
 	"github.com/getlantern/systray"
 )
 
+// Windows opens the pairing page only on first run (or with -qr); it starts quietly in the tray otherwise.
+const openPairOnLaunch = false
+
 // runUI shows the tray icon and blocks until the user picks Quit.
-func runUI() {
+func runUI(background bool) {
 	systray.Run(onTrayReady, func() { os.Exit(0) })
 }
 
@@ -27,6 +30,10 @@ func onTrayReady() {
 	systray.AddSeparator()
 	pair := systray.AddMenuItem("Pair a phone (show QR code)", "Opens the pairing QR code in your browser")
 	auto := systray.AddMenuItemCheckbox("Start with Windows", "Launch the agent automatically when you sign in", autostartEnabled())
+	panel := systray.AddMenuItemCheckbox("Claude Code panel", "Show Claude Code sessions on the phone", claudeLinked())
+	approve := systray.AddMenuItemCheckbox("Answer Claude prompts from phone", "Allow or deny permission requests from the phone", approvalsOn())
+	notify := systray.AddMenuItemCheckbox("Show PC notifications on phone", "Send this PC's notifications to the paired phone", notesOn())
+	edit := systray.AddMenuItem("Edit phone shortcuts", "Opens deck.json")
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("Quit (stops monitoring)", "Stop the agent")
 
@@ -48,6 +55,41 @@ func onTrayReady() {
 				}
 				cfg.AutostartAsked = true
 				saveConfig()
+			case <-panel.ClickedCh:
+				exe, _ := os.Executable()
+				note, err := claudeLink(!panel.Checked(), exe)
+				if err != nil {
+					msgBox("PC Watch agent", err.Error(), mbIconError)
+					continue
+				}
+				if panel.Checked() {
+					panel.Uncheck()
+				} else {
+					panel.Check()
+					msgBox("PC Watch agent", "Done. Restart any running Claude Code sessions so they pick it up. "+note, mbIconInfo)
+				}
+			case <-approve.ClickedCh:
+				want := !approve.Checked()
+				if want && !askYesNo("PC Watch agent", "Let your paired phone allow or deny Claude Code permission requests?\n\nAnyone holding the unlocked phone could then approve commands on this PC.") {
+					continue
+				}
+				setApprovals(want)
+				if want {
+					approve.Check()
+				} else {
+					approve.Uncheck()
+				}
+			case <-notify.ClickedCh:
+				want := !notify.Checked()
+				setNotifications(want)
+				if want {
+					notify.Check()
+				} else {
+					notify.Uncheck()
+				}
+			case <-edit.ClickedCh:
+				loadDeck()
+				_ = launch("notepad.exe", []string{deckPath()})
 			case <-quit.ClickedCh:
 				systray.Quit()
 				return

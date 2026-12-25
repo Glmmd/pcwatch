@@ -15,8 +15,11 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
+    property var casa
     property string testMsg: ""
     property bool testOk: false
+    property string casaMsg: ""
+    property bool casaOk: false
 
     // one labelled slider that writes back only when the user moves it
     component Limit: Column {
@@ -71,11 +74,29 @@ Flickable {
                 Flow {
                     width: parent.width
                     spacing: units.gu(1)
+                    PButton { small: true; text: "Panel"; tone: mon.cfg.style === "panel" ? "primary" : "neutral"; onClicked: mon.cfg.style = "panel" }
                     PButton { small: true; text: "Cyber"; tone: mon.cfg.style === "cyber" ? "primary" : "neutral"; onClicked: mon.cfg.style = "cyber" }
                     PButton { small: true; text: "Glossy"; tone: mon.cfg.style === "glossy" ? "primary" : "neutral"; onClicked: mon.cfg.style = "glossy" }
                     PButton { small: true; text: "Glass"; tone: mon.cfg.style === "glass" ? "primary" : "neutral"; onClicked: mon.cfg.style = "glass" }
                     PButton { small: true; text: "Flat"; tone: mon.cfg.style === "flat" ? "primary" : "neutral"; onClicked: mon.cfg.style = "flat" }
                 }
+            }
+
+            Card {
+                title: "Night clock"
+                PLabel { width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small; text: "A dim clock on black. It keeps the screen on while it shows; tap it to use the app." }
+                Flow {
+                    width: parent.width; spacing: units.gu(1)
+                    PButton { small: true; text: mon.cfg.night ? "At night: on" : "At night: off"; tone: mon.cfg.night ? "primary" : "neutral"; onClicked: mon.cfg.night = !mon.cfg.night }
+                    PButton { small: true; text: mon.cfg.nightLocked ? "When PC locked: on" : "When PC locked: off"; tone: mon.cfg.nightLocked ? "primary" : "neutral"; onClicked: mon.cfg.nightLocked = !mon.cfg.nightLocked }
+                }
+                Flow {
+                    visible: mon.cfg.night
+                    width: parent.width; spacing: units.gu(1)
+                    PButton { small: true; tone: "neutral"; text: "From " + mon.cfg.nightFrom + ":00"; onClicked: mon.cfg.nightFrom = (mon.cfg.nightFrom + 1) % 24 }
+                    PButton { small: true; tone: "neutral"; text: "Until " + mon.cfg.nightTo + ":00"; onClicked: mon.cfg.nightTo = (mon.cfg.nightTo + 1) % 24 }
+                }
+                PLabel { visible: mon.cfg.night; text: "Tap an hour to move it forward."; color: Skin.sub; textSize: Label.XSmall }
             }
 
             Card {
@@ -139,6 +160,42 @@ Flickable {
 
         Column {
             width: fl.colW; spacing: fl.gap
+
+            Card {
+                title: "Home server (CasaOS)"
+                PLabel {
+                    width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small
+                    text: "Shown on the Server tab. The login is saved on this phone only and is used just to read the server's status."
+                }
+                PLabel { text: "Address (IP or name)"; color: Skin.text }
+                TextField {
+                    width: parent.width
+                    text: mon.cfg.casaHost
+                    placeholderText: "192.168.1.30"
+                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhUrlCharactersOnly
+                    onTextChanged: if (text.trim() !== mon.cfg.casaHost) mon.cfg.casaHost = text.trim()
+                }
+                PLabel { text: "Username"; color: Skin.text }
+                TextField {
+                    width: parent.width
+                    text: mon.cfg.casaUser
+                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                    onTextChanged: if (text.trim() !== mon.cfg.casaUser) mon.cfg.casaUser = text.trim()
+                }
+                PLabel { text: "Password"; color: Skin.text }
+                TextField {
+                    width: parent.width
+                    text: mon.cfg.casaPass
+                    echoMode: TextInput.Password
+                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
+                    onTextChanged: if (text !== mon.cfg.casaPass) mon.cfg.casaPass = text
+                }
+                PButton {
+                    text: "Test connection"
+                    onClicked: { fl.casaMsg = "Testing..."; fl.casaOk = false; casa.test(function (ok, msg) { fl.casaOk = ok; fl.casaMsg = msg }) }
+                }
+                PLabel { visible: fl.casaMsg !== ""; text: fl.casaMsg; width: parent.width; wrapMode: Text.Wrap; color: fl.casaOk ? Skin.ok : Skin.bad }
+            }
 
             Card {
                 title: "Update speed"

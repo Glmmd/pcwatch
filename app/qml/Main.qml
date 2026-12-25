@@ -11,10 +11,13 @@ MainView {
     backgroundColor: Skin.bg0
 
     // landscape: tab bar becomes a rail on the left so the content gets the full height
-    readonly property bool wide: width > height
+    readonly property bool wide: page.width > page.height
     property bool scanning: false
-    property int tab: 0   // 0 overview, 1 programs, 2 alerts, 3 settings
-    readonly property var titles: ["PC Watch", "Busiest programs", "Alerts", "Settings"]
+    property int tab: 0   // 0 home, 1 overview, 2 deck, 3 Claude, 4 more
+    property string sub: ""   // page opened from More: today | server | programs | alerts | settings
+    readonly property var titles: ["Home", "Overview", "Control deck", "Claude Code", "More"]
+    readonly property var subTitles: ({ notifs: "PC notifications", mixer: "App volumes", today: "Today", server: "Home server", programs: "Busiest programs", alerts: "Alerts", settings: "Settings" })
+    readonly property int tabCount: 5
     readonly property real railW: units.gu(9.5)
     readonly property real barH: units.gu(7.5)
 
@@ -24,12 +27,25 @@ MainView {
     }
 
     Monitor { id: mon }
+    Casa { id: casa; mon: mon; active: (root.tab === 4 && root.sub === "server") || (root.tab === 1 && root.ovServer) || (root.tab === 0 && (mon.cfg.layoutL + mon.cfg.layoutP + mon.cfg.home).indexOf("server") >= 0) }
+    Weather { id: weather; mon: mon }
+    Tools { id: tools; mon: mon; link: link }
+    Link { id: link; mon: mon }
+
+    property bool ovServer: false   // Overview switch: false = PC (default), true = home server
+    function open(page) { tab = 4; sub = page }
+    // Home and Deck use the whole screen, like a desk panel
+    readonly property bool full: tab === 0 || tab === 2
 
     Page {
+        id: page
         anchors.fill: parent
         header: PageHeader {
             id: hdr
-            title: root.titles[root.tab] + (root.tab === 0 && mon.cfg.name !== "" ? "  -  " + mon.cfg.name : "")
+            visible: !root.full
+            title: root.tab === 4 && root.sub !== "" ? root.subTitles[root.sub] : root.titles[root.tab] + (root.tab === 1 && !root.ovServer && mon.cfg.name !== "" ? "  -  " + mon.cfg.name : "")
+            leadingActionBar.actions: root.tab === 4 && root.sub !== "" ? [backAction] : []
+            Action { id: backAction; iconName: "back"; text: "Back"; onTriggered: root.sub = "" }
             StyleHints { backgroundColor: Skin.bg0; foregroundColor: Skin.text; dividerColor: Skin.cardBorder }
             trailingActionBar.actions: [
                 Action {
@@ -51,8 +67,12 @@ MainView {
         // alert banner
         Rectangle {
             id: banner
+            // keeps its words while it fades out, so it does not collapse into an empty red strip
+            property string last: ""
+            Connections { target: mon; onBannerChanged: if (mon.banner !== "") banner.last = mon.banner }
             z: 10
             anchors { left: content.left; right: content.right; top: hdr.bottom; margins: units.gu(1) }
+            anchors.topMargin: root.full ? -hdr.height + units.gu(1) : units.gu(1)
             height: bl.height + units.gu(2)
             radius: units.gu(1.2)
             border.width: 1; border.color: "#fca5a5"
@@ -67,7 +87,7 @@ MainView {
             PLabel {
                 id: bl
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: units.gu(1.2) }
-                text: mon.banner; color: "white"; wrapMode: Text.Wrap
+                text: mon.banner !== "" ? mon.banner : banner.last; color: "white"; wrapMode: Text.Wrap
             }
             MouseArea { anchors.fill: parent; onClicked: mon.banner = "" }
         }
@@ -75,24 +95,66 @@ MainView {
         Item {
             id: content
             anchors {
-                top: hdr.bottom
+                top: root.full ? parent.top : hdr.bottom
                 left: root.wide ? rail.right : parent.left
                 right: parent.right
                 bottom: root.wide ? parent.bottom : bar.top
             }
 
             // pages cross-fade and drift in slightly
-            PageHost { shown: root.tab === 0; Dashboard { anchors.fill: parent; mon: mon; onScanRequested: root.scanning = true } }
-            PageHost { shown: root.tab === 1; Programs { anchors.fill: parent; mon: mon; active: root.tab === 1 } }
-            PageHost { shown: root.tab === 2; AlertsPage { anchors.fill: parent; mon: mon } }
-            PageHost { shown: root.tab === 3; SettingsPage { anchors.fill: parent; mon: mon; onScanRequested: root.scanning = true } }
+            PageHost {
+                shown: root.tab === 0
+                Home {
+                    id: homeView
+                    anchors.fill: parent; mon: mon; link: link; weather: weather; tools: tools; casa: casa
+                    onOpen: root.open(page)
+                    onDeckRequested: root.tab = 2
+                    onClaudeRequested: root.tab = 3
+                    onOverviewRequested: root.tab = 1
+                }
+            }
+            PageHost {
+                shown: root.tab === 1
+                Row {
+                    id: ovSwitch
+                    anchors { top: parent.top; topMargin: units.gu(0.8); horizontalCenter: parent.horizontalCenter }
+                    spacing: units.gu(0.8)
+                    Repeater {
+                        model: ["PC", "Home server"]
+                        delegate: Rectangle {
+                            readonly property bool sel: root.ovServer === (index === 1)
+                            width: Math.min(units.gu(20), (content.width - units.gu(3.2)) / 2); height: units.gu(4)
+                            radius: height / 2
+                            color: Qt.rgba(Skin.accent.r, Skin.accent.g, Skin.accent.b, sel ? 0.34 : 0.08)
+                            border.width: 1; border.color: sel ? Skin.accent : Skin.cardBorder
+                            PLabel { anchors.centerIn: parent; text: modelData; color: sel ? Skin.text : Skin.sub }
+                            MouseArea { anchors.fill: parent; onClicked: root.ovServer = index === 1 }
+                        }
+                    }
+                }
+                Item {
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: ovSwitch.bottom }
+                    Dashboard { anchors.fill: parent; visible: !root.ovServer; mon: mon; onScanRequested: root.scanning = true }
+                    Server { anchors.fill: parent; visible: root.ovServer; mon: mon; casa: casa; onSettingsRequested: root.open("settings") }
+                }
+            }
+            PageHost { shown: root.tab === 2; Deck { anchors.fill: parent; mon: mon; link: link; onScanRequested: root.scanning = true; onOpen: root.open(page) } }
+            PageHost { shown: root.tab === 3; Ai { anchors.fill: parent; mon: mon; link: link; onScanRequested: root.scanning = true } }
+            PageHost { shown: root.tab === 4 && root.sub === ""; More { anchors.fill: parent; mon: mon; onOpen: root.sub = page } }
+            PageHost { shown: root.tab === 4 && root.sub === "today"; Today { anchors.fill: parent; mon: mon; weather: weather; tools: tools } }
+            PageHost { shown: root.tab === 4 && root.sub === "notifs"; Notes { anchors.fill: parent; link: link } }
+            PageHost { shown: root.tab === 4 && root.sub === "mixer"; Mixer { anchors.fill: parent; mon: mon; link: link; active: root.tab === 4 && root.sub === "mixer" } }
+            PageHost { shown: root.tab === 4 && root.sub === "server"; Server { anchors.fill: parent; mon: mon; casa: casa; onSettingsRequested: root.open("settings") } }
+            PageHost { shown: root.tab === 4 && root.sub === "programs"; Programs { anchors.fill: parent; mon: mon; link: link; active: root.tab === 4 && root.sub === "programs" } }
+            PageHost { shown: root.tab === 4 && root.sub === "alerts"; AlertsPage { anchors.fill: parent; mon: mon } }
+            PageHost { shown: root.tab === 4 && root.sub === "settings"; SettingsPage { anchors.fill: parent; mon: mon; casa: casa; onScanRequested: root.scanning = true } }
         }
 
         // ---- navigation: bottom bar (portrait) / left rail (landscape) ----
         Rectangle {
             id: rail
             visible: root.wide
-            anchors { left: parent.left; top: hdr.bottom; bottom: parent.bottom }
+            anchors { left: parent.left; top: root.full ? parent.top : hdr.bottom; bottom: parent.bottom }
             width: root.wide ? root.railW : 0
             color: Skin.bar
             border.width: 1; border.color: Skin.cardBorder
@@ -109,8 +171,8 @@ MainView {
         Item {
             id: nav
             anchors.fill: root.wide ? rail : bar
-            readonly property real cellW: root.wide ? width : width / 4
-            readonly property real cellH: root.wide ? height / 4 : height
+            readonly property real cellW: root.wide ? width : width / root.tabCount
+            readonly property real cellH: root.wide ? height / root.tabCount : height
 
             // sliding highlight under the active tab
             Rectangle {
@@ -144,10 +206,11 @@ MainView {
 
             Repeater {
                 model: [
-                    { label: "Overview", icon: "view-grid-symbolic" },
-                    { label: "Programs", icon: "view-list-symbolic" },
-                    { label: "Alerts", icon: "dialog-warning-symbolic" },
-                    { label: "Settings", icon: "settings" }
+                    { label: "Home", icon: "go-home" },
+                    { label: "Overview", icon: "computer-symbolic" },
+                    { label: "Deck", icon: "view-grid-symbolic" },
+                    { label: "Claude", icon: "message" },
+                    { label: "More", icon: "navigation-menu" }
                 ]
                 delegate: Item {
                     x: root.wide ? 0 : nav.cellW * index
@@ -175,19 +238,30 @@ MainView {
                     }
                     // pulsing dot on Alerts while something is wrong
                     Rectangle {
-                        visible: index === 2 && mon.activeCount > 0
+                        visible: (index === 4 && mon.activeCount > 0) || (index === 3 && link.prompts.length > 0)
                         width: units.gu(1.2); height: width; radius: width / 2; color: Skin.bad
                         anchors { top: parent.top; topMargin: units.gu(1); horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: units.gu(2) }
-                        SequentialAnimation on opacity {
-                            loops: Animation.Infinite; running: parent.visible
-                            NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
-                            NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
-                        }
+                        property bool dim: false
+                        opacity: dim ? 0.4 : 1
+                        Timer { interval: 800; repeat: true; running: parent.visible && mon.appActive; onTriggered: parent.dim = !parent.dim }
                     }
-                    MouseArea { anchors.fill: parent; onClicked: root.tab = index }
+                    MouseArea { anchors.fill: parent; onClicked: { if (root.tab === index) root.sub = ""; root.tab = index } }
                 }
             }
         }
+
+        // short messages from the link ("... finished", errors)
+        Rectangle {
+            z: 15
+            visible: link.toast !== ""
+            anchors { horizontalCenter: content.horizontalCenter; bottom: content.bottom; bottomMargin: units.gu(1.5) }
+            width: Math.min(content.width - units.gu(3), tl.implicitWidth + units.gu(3)); height: tl.height + units.gu(1.6)
+            radius: height / 2; color: "#f0141820"; border.width: 1; border.color: Skin.accent
+            PLabel { id: tl; anchors.centerIn: parent; width: Math.min(implicitWidth, content.width - units.gu(6)); text: link.toast; color: Skin.text; elide: Text.ElideRight }
+        }
+
+        NightClock { anchors.fill: parent; z: 18; mon: mon; link: link; weather: weather }
+        Approve { anchors.fill: parent; z: 20; link: link }
 
         ScanPage {
             id: scanner
@@ -197,7 +271,7 @@ MainView {
             opacity: root.scanning ? 1 : 0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 220 } }
-            onClosed: { root.scanning = false; if (manual) root.tab = 3 }
+            onClosed: { root.scanning = false; if (manual) root.open("settings") }
         }
     }
 }

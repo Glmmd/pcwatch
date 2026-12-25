@@ -1,0 +1,196 @@
+import QtQuick 2.12
+import "Crypto.js" as C
+import "."
+
+// Encrypted connection to the agent: deck, sound, media and the Claude Code panel.
+Item {
+    id: link
+    property var mon
+    property var state_: null        // last reply from the PC
+    property bool ok: false
+    property string problem: ""
+    property string toast: ""
+    property real offset: 0          // PC clock minus phone clock, seconds
+    readonly property bool paired: mon.cfg.key.length === 64 && mon.cfg.host !== ""
+    readonly property var claude: state_ ? state_.claude : null
+    readonly property var audio: state_ ? state_.audio : null
+    readonly property var media: state_ ? state_.media : null
+    readonly property var deck: state_ ? state_.deck : []
+    readonly property var prompts: claude ? claude.prompts : []
+    property var seen: ({})          // session id -> last state, to buzz on changes
+    property int seenPrompts: 0
+    property bool polling: false
+    property var mixer: []
+    property var allNotes: []
+    // what was cleared stays cleared on this phone (nothing is removed on the PC)
+    readonly property var notes: {
+        var cut = mon.cfg.notesCleared, gone = mon.cfg.notesGone.split(",")
+        return allNotes.filter(function (n) { return n.at > cut && gone.indexOf(n.id + "@" + n.at) < 0 })
+    }
+    function clearNotes() {
+        var top = mon.cfg.notesCleared
+        for (var i = 0; i < allNotes.length; i++) top = Math.max(top, allNotes[i].at)
+        mon.cfg.notesCleared = top; mon.cfg.notesGone = ""
+    }
+    function dismissNote(n) {
+        var l = mon.cfg.notesGone === "" ? [] : mon.cfg.notesGone.split(",")
+        l.push(n.id + "@" + n.at)
+        mon.cfg.notesGone = l.slice(-40).join(",")
+    }
+    property bool notesOn: false
+    property string notesError: ""
+    property real noteSeq: -1
+    property real newestNote: -1     // to announce only what arrives while connected
+    property bool probing: false
+    property int gen: 0              // bumps on every command, so an older poll can't undo its effect
+
+    property var ch: null
+    property string chKey: ""
+    function channel() {
+        if (chKey !== mon.cfg.key) { chKey = mon.cfg.key; ch = C.channel(chKey) }
+        return ch
+    }
+
+    function call(req, done, retried, probe) {
+        if (!paired) return
+        var c = channel()
+        var e = C.seal(c, req, Math.round(Date.now() / 1000 + offset))
+        var x = new XMLHttpRequest()
+        var host = probe || mon.host, sent = gen
+        x.timeout = probe ? 1500 : host !== mon.cfg.host ? 2500 : 5000
+        x.onreadystatechange = function () {
+            if (x.readyState !== 4) return
+            var o = null
+            try { o = JSON.parse(x.responseText) } catch (err) {}
+            if (x.status === 409 && o && o.now && !retried) {   // clocks differ: adopt the PC's and try once more
+                offset = o.now - Date.now() / 1000
+                call(req, done, true, probe)
+                return
+            }
+            var r = x.status === 200 ? C.open(c, o, e.n) : null
+            if (probe) {                     // only a genuine, signed reply switches to the cable
+                if (r) mon.cfg.usbHost = probe
+                if (done) done(r)
+                return
+            }
+            if (r) { ok = true; problem = ""; take(r, sent) }
+            else {
+                if (x.status === 0 && host !== mon.cfg.host) mon.cfg.usbHost = ""
+                ok = false
+                problem = x.status === 401 ? "The PC refused this phone - scan the QR code again"
+                        : x.status === 404 ? "The agent on the PC is an old version"
+                        : x.status === 0 ? "Can't reach the PC" : "Bad reply from the PC"
+            }
+            if (done) done(r)
+        }
+        x.open("POST", "http://" + host + ":" + mon.cfg.port + "/api/s")
+        x.send(JSON.stringify(e))
+    }
+
+    function take(r, sent) {
+        if (sent !== gen && state_) { r.media = state_.media; r.audio = state_.audio }
+        state_ = r
+        if (r.mixer) mixer = r.mixer
+        if (r.notes) takeNotes(r.notes)
+        if (r.notifications) {
+            notesOn = r.notifications.on; notesError = r.notifications.error
+            if (!notesOn) { allNotes = []; noteSeq = -1; newestNote = -1 }
+            else if (r.notifications.seq !== noteSeq && !r.notes) { noteSeq = r.notifications.seq; call({ op: "notes" }) }
+        }
+        if (r.addrs) { var a = r.addrs.join(","); if (mon.cfg.addrs !== a) mon.cfg.addrs = a }
+        var buzz = false, list = r.claude.sessions, now = {}
+        for (var i = 0; i < list.length; i++) {
+            var s = list[i], old = seen[s.id]
+            now[s.id] = s.state
+            if (old === "working" && (s.state === "done" || s.state === "waiting")) {
+                buzz = true
+                say(s.project + (s.state === "done" ? " finished" : " is waiting for you"))
+            }
+        }
+        seen = now
+        var busy = r.claude.prompts.length > 0
+        for (var k = 0; k < list.length; k++) if (list[k].state === "working") busy = true
+        mon.keepAwake = busy
+        if (r.claude.prompts.length > seenPrompts) {
+            buzz = true
+            if (!mon.appActive) comeForward()
+        }
+        seenPrompts = r.claude.prompts.length
+        if (buzz && mon.cfg.vibrate && mon.buzz) { try { mon.buzz.start() } catch (e) {} }
+    }
+
+    // Ask the system to show this app (it is already running, so it is only brought to the front).
+    function comeForward() {
+        console.log("pcwatch: coming to the front for a Claude prompt")
+        Qt.openUrlExternally("appid://pcwatch.mojito/pcwatch/current-user-version")
+    }
+
+    function say(t) { toast = t; toastTimer.restart() }
+    Timer { id: toastTimer; interval: 4000; onTriggered: link.toast = "" }
+
+    function takeNotes(l) {
+        var top = 0, fresh = null
+        for (var i = 0; i < l.length; i++) {
+            top = Math.max(top, l[i].at)
+            if (newestNote >= 0 && l[i].at > newestNote && !fresh) fresh = l[i]
+        }
+        allNotes = l
+        if (l.length > 0 || newestNote >= 0 || noteSeq > 0) newestNote = Math.max(newestNote, top)
+        if (fresh) {
+            say(fresh.app + ": " + fresh.title)
+            if (mon.cfg.vibrate && mon.buzz) { try { mon.buzz.start() } catch (e) {} }
+        }
+    }
+
+    // show the expected result at once; the PC's reply confirms it
+    function guess(op, id, value) {
+        if (!state_) return
+        var c = {}, k
+        for (k in state_) c[k] = state_[k]
+        var m = {}, a = {}
+        for (k in state_.media) m[k] = state_.media[k]
+        for (k in state_.audio) a[k] = state_.audio[k]
+        if (op === "media" && id === "playpause") m.playing = !m.playing
+        else if (op === "mute") a.muted = !a.muted
+        else if (op === "micmute") a.micMuted = !a.micMuted
+        else if (op === "volume") a.volume = value
+        else return
+        c.media = m; c.audio = a
+        state_ = c
+    }
+
+    function act(op, id, value, allow) {
+        gen++
+        guess(op, id, value)
+        call({ op: op, id: id || "", value: value || 0, allow: allow === true }, function (r) {
+            if (!r) say(problem)
+            else if (r.error !== "") say(r.error)
+        })
+    }
+
+    Timer {
+        // Also while in the background (slower), so a Claude prompt is noticed; that needs the
+        // phone to exempt the app from being paused.
+        interval: link.mon.appActive ? 1000 : 3000; repeat: true; triggeredOnStart: true
+        running: link.paired
+        onTriggered: {
+            if (link.polling) return
+            link.polling = true
+            link.call({ op: "state" }, function () { link.polling = false })
+        }
+    }
+
+    // While on Wi-Fi, look for the PC on the USB cable (the phone's USB network is 10.15.19.x).
+    Timer {
+        interval: 5000; repeat: true; triggeredOnStart: true
+        running: link.paired && link.mon.appActive && !link.mon.usb
+        onTriggered: {
+            if (link.probing) return
+            var l = link.mon.cfg.addrs.split(",").filter(function (h) { return /^10\.15\.19\.\d+$/.test(h) })
+            if (l.length === 0) return
+            link.probing = true
+            var left = l.length
+            l.forEach(function (h) { link.call({ op: "state" }, function () { if (--left === 0) link.probing = false }, false, h) })
+        }
+    }
+}

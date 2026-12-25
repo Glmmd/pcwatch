@@ -57,15 +57,15 @@ func hideWindow(c *exec.Cmd) {
 // ACPI thermal zones through the Windows performance counters (no admin needed).
 // These are usually board/chassis sensors, not the CPU cores.
 var (
-	pdh                 = syscall.NewLazyDLL("pdh.dll")
-	pPdhOpenQuery       = pdh.NewProc("PdhOpenQueryW")
-	pPdhAddEnglish      = pdh.NewProc("PdhAddEnglishCounterW")
-	pPdhCollect         = pdh.NewProc("PdhCollectQueryData")
-	pPdhGetArray        = pdh.NewProc("PdhGetFormattedCounterArrayW")
-	pPdhClose           = pdh.NewProc("PdhCloseQuery")
-	tzMu                sync.Mutex
-	tzAt                time.Time
-	tzVal               []Temp
+	pdh            = syscall.NewLazyDLL("pdh.dll")
+	pPdhOpenQuery  = pdh.NewProc("PdhOpenQueryW")
+	pPdhAddEnglish = pdh.NewProc("PdhAddEnglishCounterW")
+	pPdhCollect    = pdh.NewProc("PdhCollectQueryData")
+	pPdhGetArray   = pdh.NewProc("PdhGetFormattedCounterArrayW")
+	pPdhClose      = pdh.NewProc("PdhCloseQuery")
+	tzMu           sync.Mutex
+	tzAt           time.Time
+	tzVal          []Temp
 )
 
 type pdhItem struct {
@@ -114,7 +114,7 @@ func readThermalZones() []Temp {
 		}
 		name := syscall.UTF16ToString(unsafe.Slice(it.Name, strlen16(it.Name)+1)) // e.g. "_tz.tz00"
 		name = strings.TrimPrefix(strings.TrimLeft(strings.ToLower(name), `\`), "_tz.")
-		tzVal = append(tzVal, Temp{"ACPI thermal zone " + name, kelvin - 273.15})
+		tzVal = append(tzVal, Temp{"Board (ACPI) " + name, kelvin - 273.15})
 	}
 	return tzVal
 }
@@ -180,17 +180,17 @@ func doUninstall() {
 
 // ---- message boxes and console (the Windows build is a GUI-subsystem program: no console window) ----
 var (
-	u32       = syscall.NewLazyDLL("user32.dll")
-	pMsgBox   = u32.NewProc("MessageBoxW")
-	pAttach   = k32.NewProc("AttachConsole")
+	u32     = syscall.NewLazyDLL("user32.dll")
+	pMsgBox = u32.NewProc("MessageBoxW")
+	pAttach = k32.NewProc("AttachConsole")
 )
 
 const (
-	mbYesNo       = 0x00000004
-	mbIconInfo    = 0x00000040
-	mbIconError   = 0x00000010
-	mbTopmost     = 0x00040000
-	idYes         = 6
+	mbYesNo     = 0x00000004
+	mbIconInfo  = 0x00000040
+	mbIconError = 0x00000010
+	mbTopmost   = 0x00040000
+	idYes       = 6
 )
 
 func msgBox(title, text string, flags uintptr) uintptr {
@@ -216,3 +216,8 @@ func init() {
 		os.Stdout, os.Stderr = f, f
 	}
 }
+
+// OS name comes from gopsutil's host info on Windows.
+func prettyOSName() string { return "" }
+
+func isKernelThread(pid int32) bool { return false }

@@ -19,11 +19,15 @@ Item {
 
     Rectangle { anchors.fill: parent; color: "#000" }
 
-    Camera {
-        id: cam
-        captureMode: Camera.CaptureViewfinder
-        cameraState: sp.visible ? Camera.ActiveState : Camera.UnloadedState
-    }
+    // The camera only exists while the scanner is on screen. Creating a Camera talks to the Android camera
+    // service over binder, and if that service is stuck the call never returns: with the camera created at
+    // start-up the whole app froze on the splash screen. Now a stuck camera can only affect the scanner.
+    // Camera and viewfinder are created together and the camera is started only after the VideoOutput is
+    // attached: the Ubuntu Touch camera backend needs the preview surface before it starts, otherwise the
+    // preview stays black ("m_surface is NULL").
+    readonly property var cam: camLoader.item ? camLoader.item.camera : null
+    readonly property var vo: camLoader.item ? camLoader.item.output : null
+    readonly property bool camActive: cam !== null && cam.cameraState === Camera.ActiveState
 
     // portrait: viewfinder centred with text above/below; landscape: viewfinder left, text and buttons right
     readonly property bool land: width > height
@@ -34,7 +38,24 @@ Item {
         height: width
         x: sp.land ? units.gu(5) : (sp.width - width) / 2
         y: (sp.height - height) / 2
-        VideoOutput { id: vo; anchors.fill: parent; source: cam; fillMode: VideoOutput.PreserveAspectCrop; autoOrientation: true }
+        Loader {
+            id: camLoader
+            anchors.fill: parent
+            active: sp.visible
+            sourceComponent: Component {
+                Item {
+                    property alias camera: camera
+                    property alias output: output
+                    Camera {
+                        id: camera
+                        captureMode: Camera.CaptureViewfinder
+                        cameraState: Camera.LoadedState
+                    }
+                    VideoOutput { id: output; anchors.fill: parent; source: camera; fillMode: VideoOutput.PreserveAspectCrop; autoOrientation: true }
+                    Timer { interval: 50; running: true; onTriggered: camera.cameraState = Camera.ActiveState }
+                }
+            }
+        }
         Rectangle {
             anchors.fill: parent; color: "transparent"; radius: units.gu(1.5); border.width: units.gu(0.5)
             border.color: sp.ok ? Skin.ok : Skin.accent
@@ -90,7 +111,6 @@ Item {
     Image {
         id: snap
         visible: false; cache: false; asynchronous: false
-        sourceSize: Qt.size(400, 400)
         onStatusChanged: {
             if (status === Image.Ready) cv.requestPaint()
             else if (status === Image.Error) { console.log("pcwatch scan: snapshot image failed"); sp.busy = false }
@@ -137,7 +157,7 @@ Item {
 
     Timer {
         interval: 600; repeat: true
-        running: sp.visible && cam.cameraState === Camera.ActiveState
+        running: sp.visible && sp.camActive
         onTriggered: {
             if (sp.busy) {   // safety: a grab that never came back must not freeze scanning
                 if (sp.msg === "" && Date.now() - sp.grabAt > 3000) sp.busy = false
@@ -145,7 +165,8 @@ Item {
             }
             sp.busy = true
             sp.grabAt = Date.now()
-            vo.grabToImage(function (res) {
+            if (!sp.vo) { sp.busy = false; return }
+            sp.vo.grabToImage(function (res) {
                 sp.lastGrab = res
                 cv.want = true
                 snap.source = res.url

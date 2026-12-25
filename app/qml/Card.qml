@@ -49,8 +49,9 @@ Rectangle {
             PLabel {
                 id: t
                 text: (Skin.cyber ? "// " : "") + card.title
-                color: Skin.cyber ? Skin.accent : Skin.sub
-                textSize: Label.Small; font.capitalization: Font.AllUppercase; font.letterSpacing: Skin.cyber ? 1.2 : 0.6
+                color: Skin.cyber || Skin.panel ? Skin.accent : Skin.sub
+                font.weight: Skin.panel ? Font.Bold : Font.Normal
+                textSize: Label.Small; font.capitalization: Font.AllUppercase; font.letterSpacing: Skin.cyber || Skin.panel ? 1.2 : 0.6
             }
             PLabel { anchors.right: parent.right; text: card.note; color: Skin.text; textSize: Label.Small }
         }
