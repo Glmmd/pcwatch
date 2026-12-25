@@ -119,7 +119,7 @@ func claudeLink(on bool, exe string) (note string, err error) {
 		if m["statusLine"] == nil {
 			m["statusLine"] = map[string]any{"type": "command", "command": `"` + exe + `" statusline`}
 		} else {
-			note = "You already have a Claude Code status line, so it was kept. Usage limits will not show on the phone."
+			note = "You already have a Claude Code status line, so it was kept. The phone will not show how full each session's context is."
 		}
 	}
 	if len(hooks) > 0 {

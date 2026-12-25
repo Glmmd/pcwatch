@@ -13,7 +13,6 @@ Item {
     property var casa
     signal open(string page)
     signal deckRequested()
-    signal claudeRequested()
     signal overviewRequested()
     property bool editing: false
     property string panel: ""        // "add" | "presets" while editing
@@ -298,7 +297,6 @@ Item {
     Component { id: cClaude; HomeTile {
         caption: "Claude Code"; tint: "#fb923c"
         onHeld: home.editing = true
-        onTapped: home.claudeRequested()
         HomeClaude { anchors.fill: parent; link: home.link; k: parent.parent.k }
     } }
     Component { id: cPc; HomeTile {

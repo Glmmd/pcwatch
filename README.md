@@ -10,13 +10,13 @@ buttons, follow Claude Code and see the PC's notifications. It works over your o
 
 | Home | Arranging Home |
 |---|---|
-| ![Home screen with widgets and buttons](screenshots/home.png) | ![Moving and resizing widgets](screenshots/home-editing.png) |
+| ![Home screen with widgets and buttons](screenshots/home-v0111.png) | ![Moving and resizing widgets](screenshots/home-editing-v0111.png) |
 | **Overview** | **Deck** |
-| ![PC overview](screenshots/overview.png) | ![Shortcut buttons](screenshots/deck.png) |
-| **Claude Code** | **More** |
-| ![Claude Code panel](screenshots/claude.png) | ![More page](screenshots/more.png) |
+| ![PC overview](screenshots/overview-v0111.png) | ![Shortcut buttons](screenshots/deck-v0111.png) |
+| **More** | |
+| ![More page](screenshots/more-v0111.png) | |
 
-<img src="screenshots/home-upright.png" alt="Home screen held upright" width="320">
+<img src="screenshots/home-upright-v0111.png" alt="Home screen held upright" width="320">
 
 ### Themes
 
@@ -24,16 +24,16 @@ Choose one under *Settings > Look*.
 
 | Panel (default) | Cyber |
 |---|---|
-| ![Panel theme](screenshots/look-panel.png) | ![Cyber theme](screenshots/look-cyber.png) |
+| ![Panel theme](screenshots/look-panel-v0111.png) | ![Cyber theme](screenshots/look-cyber-v0111.png) |
 | **Glossy** | **Glass** |
-| ![Glossy theme](screenshots/look-glossy.png) | ![Glass theme](screenshots/look-glass.png) |
+| ![Glossy theme](screenshots/look-glossy-v0111.png) | ![Glass theme](screenshots/look-glass-v0111.png) |
 | **Flat** | |
-| ![Flat theme](screenshots/look-flat.png) | |
+| ![Flat theme](screenshots/look-flat-v0111.png) | |
 
 ## What the app does on the phone
 
-The phone shows what the PC is doing and lets you control it. The bar with **Home**, **Overview**, **Deck**,
-**Claude** and **More** is at the side when the phone is sideways and at the bottom when it is upright. The PC parts
+The phone shows what the PC is doing and lets you control it. The bar with **Home**, **Overview**, **Deck**
+and **More** is at the side when the phone is sideways and at the bottom when it is upright. The PC parts
 need the agent running; the clock, weather, notes and timers belong to the phone itself.
 
 ### Home: your own desk panel
@@ -70,10 +70,11 @@ down, every drive's used space, battery and uptime. A switch at the top changes 
 
 ### Claude: follow Claude Code
 
-Your usage limits (5 hours and 7 days), each running session with its project and what it is doing, and the requests
-waiting for you. When Claude asks for permission, a full screen appears with the tool, the project, the exact command
-and the time left, and you choose **Allow once**, **Deny** or **Answer on the PC**. The phone vibrates, and the app
-comes to the front if it is allowed to keep running (see [Keep it on screen](#5-keep-it-on-screen)).
+The **Claude Code** widget on Home shows the session that needs you or is working: its project, what you asked, what it
+is doing now and the steps before. The phone vibrates when Claude finishes or waits for you. When Claude asks for
+permission, a full screen appears over any tab with the tool, the project, the exact command and the time left, and you
+choose **Allow once**, **Deny** or **Answer on the PC**. The app comes to the front if it is allowed to keep running
+(see [Keep it on screen](#5-keep-it-on-screen)).
 
 ### More
 
@@ -182,7 +183,7 @@ keep any entries already there. It uses more battery, so keep the phone plugged 
 |---|---|
 | Phone says the PC is offline | Same Wi-Fi? Firewall allowed for private networks? Agent running (tray icon)? Open *Settings > Test connection*. |
 | Monitoring works, buttons do not | Pair again by QR code or pairing link. |
-| Claude tab says not connected | Tick **Claude Code panel** and restart the Claude Code sessions. |
+| Claude widget says to turn on the panel | Tick **Claude Code panel** and restart the Claude Code sessions. |
 | No notifications | Tick **Show PC notifications on phone**; on Windows allow notification access if asked. |
 | Fans or CPU temperature missing on Windows | See *Temperatures and fans* below. |
 

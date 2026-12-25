@@ -54,17 +54,10 @@ type prompt struct {
 	answer  chan string // "allow", "deny" or "" (leave it to the PC)
 }
 
-type limit struct {
-	Used   float64 `json:"used_percentage"`
-	Resets int64   `json:"resets_at"`
-}
-
 var (
 	clMu     sync.Mutex
 	sessions = map[string]*session{}
 	prompts  = map[string]*prompt{}
-	fiveHour *limit
-	sevenDay *limit
 	lastSeen time.Time
 )
 
@@ -311,10 +304,6 @@ func handleStatusline(b []byte) {
 		Context struct {
 			Used *float64 `json:"used_percentage"`
 		} `json:"context_window"`
-		Limits struct {
-			Five  *limit `json:"five_hour"`
-			Seven *limit `json:"seven_day"`
-		} `json:"rate_limits"`
 	}
 	if json.Unmarshal(b, &in) != nil || in.Session == "" {
 		return
@@ -324,12 +313,6 @@ func handleStatusline(b []byte) {
 	s := touch(hookInput{Session: in.Session, Cwd: in.Cwd})
 	if in.Context.Used != nil {
 		s.Context = int(*in.Context.Used)
-	}
-	if in.Limits.Five != nil {
-		fiveHour = in.Limits.Five
-	}
-	if in.Limits.Seven != nil {
-		sevenDay = in.Limits.Seven
 	}
 }
 
@@ -355,15 +338,7 @@ func claudeState() map[string]any {
 		ps = append(ps, *p)
 	}
 	sort.Slice(ps, func(i, j int) bool { return ps[i].Expires < ps[j].Expires })
-	// a limit whose reset time has passed is stale
-	fresh := func(l *limit) *limit {
-		if l != nil && l.Resets > 0 && l.Resets < time.Now().Unix() {
-			return nil
-		}
-		return l
-	}
-	return map[string]any{"linked": linked, "approvals": approve, "sessions": list, "prompts": ps,
-		"fiveHour": fresh(fiveHour), "sevenDay": fresh(sevenDay), "now": time.Now().Unix()}
+	return map[string]any{"linked": linked, "approvals": approve, "sessions": list, "prompts": ps, "now": time.Now().Unix()}
 }
 
 // ---- loopback endpoints used by the hook and statusline commands ----

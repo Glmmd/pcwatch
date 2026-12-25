@@ -13,11 +13,11 @@ MainView {
     // landscape: tab bar becomes a rail on the left so the content gets the full height
     readonly property bool wide: page.width > page.height
     property bool scanning: false
-    property int tab: 0   // 0 home, 1 overview, 2 deck, 3 Claude, 4 more
+    property int tab: 0   // 0 home, 1 overview, 2 deck, 3 more
     property string sub: ""   // page opened from More: today | server | programs | alerts | settings
-    readonly property var titles: ["Home", "Overview", "Control deck", "Claude Code", "More"]
+    readonly property var titles: ["Home", "Overview", "Control deck", "More"]
     readonly property var subTitles: ({ notifs: "PC notifications", mixer: "App volumes", today: "Today", server: "Home server", programs: "Busiest programs", alerts: "Alerts", settings: "Settings" })
-    readonly property int tabCount: 5
+    readonly property int tabCount: 4
     readonly property real railW: units.gu(9.5)
     readonly property real barH: units.gu(7.5)
 
@@ -27,13 +27,13 @@ MainView {
     }
 
     Monitor { id: mon }
-    Casa { id: casa; mon: mon; active: (root.tab === 4 && root.sub === "server") || (root.tab === 1 && root.ovServer) || (root.tab === 0 && (mon.cfg.layoutL + mon.cfg.layoutP + mon.cfg.home).indexOf("server") >= 0) }
+    Casa { id: casa; mon: mon; active: (root.tab === 3 && root.sub === "server") || (root.tab === 1 && root.ovServer) || (root.tab === 0 && (mon.cfg.layoutL + mon.cfg.layoutP + mon.cfg.home).indexOf("server") >= 0) }
     Weather { id: weather; mon: mon }
     Tools { id: tools; mon: mon; link: link }
     Link { id: link; mon: mon }
 
     property bool ovServer: false   // Overview switch: false = PC (default), true = home server
-    function open(page) { tab = 4; sub = page }
+    function open(page) { tab = 3; sub = page }
     // Home and Deck use the whole screen, like a desk panel
     readonly property bool full: tab === 0 || tab === 2
 
@@ -43,8 +43,8 @@ MainView {
         header: PageHeader {
             id: hdr
             visible: !root.full
-            title: root.tab === 4 && root.sub !== "" ? root.subTitles[root.sub] : root.titles[root.tab] + (root.tab === 1 && !root.ovServer && mon.cfg.name !== "" ? "  -  " + mon.cfg.name : "")
-            leadingActionBar.actions: root.tab === 4 && root.sub !== "" ? [backAction] : []
+            title: root.tab === 3 && root.sub !== "" ? root.subTitles[root.sub] : root.titles[root.tab] + (root.tab === 1 && !root.ovServer && mon.cfg.name !== "" ? "  -  " + mon.cfg.name : "")
+            leadingActionBar.actions: root.tab === 3 && root.sub !== "" ? [backAction] : []
             Action { id: backAction; iconName: "back"; text: "Back"; onTriggered: root.sub = "" }
             StyleHints { backgroundColor: Skin.bg0; foregroundColor: Skin.text; dividerColor: Skin.cardBorder }
             trailingActionBar.actions: [
@@ -109,7 +109,6 @@ MainView {
                     anchors.fill: parent; mon: mon; link: link; weather: weather; tools: tools; casa: casa
                     onOpen: root.open(page)
                     onDeckRequested: root.tab = 2
-                    onClaudeRequested: root.tab = 3
                     onOverviewRequested: root.tab = 1
                 }
             }
@@ -139,15 +138,14 @@ MainView {
                 }
             }
             PageHost { shown: root.tab === 2; Deck { anchors.fill: parent; mon: mon; link: link; onScanRequested: root.scanning = true; onOpen: root.open(page) } }
-            PageHost { shown: root.tab === 3; Ai { anchors.fill: parent; mon: mon; link: link; onScanRequested: root.scanning = true } }
-            PageHost { shown: root.tab === 4 && root.sub === ""; More { anchors.fill: parent; mon: mon; onOpen: root.sub = page } }
-            PageHost { shown: root.tab === 4 && root.sub === "today"; Today { anchors.fill: parent; mon: mon; weather: weather; tools: tools } }
-            PageHost { shown: root.tab === 4 && root.sub === "notifs"; Notes { anchors.fill: parent; link: link } }
-            PageHost { shown: root.tab === 4 && root.sub === "mixer"; Mixer { anchors.fill: parent; mon: mon; link: link; active: root.tab === 4 && root.sub === "mixer" } }
-            PageHost { shown: root.tab === 4 && root.sub === "server"; Server { anchors.fill: parent; mon: mon; casa: casa; onSettingsRequested: root.open("settings") } }
-            PageHost { shown: root.tab === 4 && root.sub === "programs"; Programs { anchors.fill: parent; mon: mon; link: link; active: root.tab === 4 && root.sub === "programs" } }
-            PageHost { shown: root.tab === 4 && root.sub === "alerts"; AlertsPage { anchors.fill: parent; mon: mon } }
-            PageHost { shown: root.tab === 4 && root.sub === "settings"; SettingsPage { anchors.fill: parent; mon: mon; casa: casa; onScanRequested: root.scanning = true } }
+            PageHost { shown: root.tab === 3 && root.sub === ""; More { anchors.fill: parent; mon: mon; onOpen: root.sub = page } }
+            PageHost { shown: root.tab === 3 && root.sub === "today"; Today { anchors.fill: parent; mon: mon; weather: weather; tools: tools } }
+            PageHost { shown: root.tab === 3 && root.sub === "notifs"; Notes { anchors.fill: parent; link: link } }
+            PageHost { shown: root.tab === 3 && root.sub === "mixer"; Mixer { anchors.fill: parent; mon: mon; link: link; active: root.tab === 3 && root.sub === "mixer" } }
+            PageHost { shown: root.tab === 3 && root.sub === "server"; Server { anchors.fill: parent; mon: mon; casa: casa; onSettingsRequested: root.open("settings") } }
+            PageHost { shown: root.tab === 3 && root.sub === "programs"; Programs { anchors.fill: parent; mon: mon; link: link; active: root.tab === 3 && root.sub === "programs" } }
+            PageHost { shown: root.tab === 3 && root.sub === "alerts"; AlertsPage { anchors.fill: parent; mon: mon } }
+            PageHost { shown: root.tab === 3 && root.sub === "settings"; SettingsPage { anchors.fill: parent; mon: mon; casa: casa; onScanRequested: root.scanning = true } }
         }
 
         // ---- navigation: bottom bar (portrait) / left rail (landscape) ----
@@ -209,7 +207,6 @@ MainView {
                     { label: "Home", icon: "go-home" },
                     { label: "Overview", icon: "computer-symbolic" },
                     { label: "Deck", icon: "view-grid-symbolic" },
-                    { label: "Claude", icon: "message" },
                     { label: "More", icon: "navigation-menu" }
                 ]
                 delegate: Item {
@@ -238,7 +235,7 @@ MainView {
                     }
                     // pulsing dot on Alerts while something is wrong
                     Rectangle {
-                        visible: (index === 4 && mon.activeCount > 0) || (index === 3 && link.prompts.length > 0)
+                        visible: index === 3 && mon.activeCount > 0
                         width: units.gu(1.2); height: width; radius: width / 2; color: Skin.bad
                         anchors { top: parent.top; topMargin: units.gu(1); horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: units.gu(2) }
                         property bool dim: false
