@@ -3,7 +3,7 @@
 Turn an Ubuntu Touch phone into a desk panel for your computer: monitor it, control media and volume, press shortcut
 buttons, follow Claude Code and see the PC's notifications. It works over your own Wi-Fi/LAN or a USB cable.
 
-[![Get it on the OpenStore](https://open-store.io/badges/en_US.svg)](https://open-store.io/app/pcwatch.mojito)
+<a href="https://open-store.io/app/pcwatch.mojito"><img src="https://open-store.io/badges/en_US.svg" alt="Get it on the OpenStore" height="56"></a>
 
 * **pcwatch-agent** (`agent/`): a small single-file program that runs on the PC (Windows or Linux).
 * **PC Watch** (`app/`): the app on the phone (Ubuntu Touch 24.04).
