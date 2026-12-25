@@ -10,13 +10,13 @@ buttons, follow Claude Code and see the PC's notifications. It works over your o
 
 | Home | Arranging Home |
 |---|---|
-| ![Home screen with widgets and buttons](screenshots/home.png) | ![Moving and resizing widgets](screenshots/home-editing.png) |
+| ![Home screen with widgets and buttons](screenshots/home.png?v=2) | ![Moving and resizing widgets](screenshots/home-editing.png?v=2) |
 | **Overview** | **Deck** |
-| ![PC overview](screenshots/overview.png) | ![Shortcut buttons](screenshots/deck.png) |
+| ![PC overview](screenshots/overview.png?v=2) | ![Shortcut buttons](screenshots/deck.png?v=2) |
 | **Claude Code** | **More** |
-| ![Claude Code panel](screenshots/claude.png) | ![More page](screenshots/more.png) |
+| ![Claude Code panel](screenshots/claude.png?v=2) | ![More page](screenshots/more.png?v=2) |
 
-<img src="screenshots/home-upright.png" alt="Home screen held upright" width="320">
+<img src="screenshots/home-upright.png?v=2" alt="Home screen held upright" width="320">
 
 ### Themes
 
@@ -24,11 +24,11 @@ Choose one under *Settings > Look*.
 
 | Panel (default) | Cyber |
 |---|---|
-| ![Panel theme](screenshots/theme-panel.png) | ![Cyber theme](screenshots/theme-cyber.png) |
+| ![Panel theme](screenshots/theme-panel.png?v=2) | ![Cyber theme](screenshots/theme-cyber.png?v=2) |
 | **Glossy** | **Glass** |
-| ![Glossy theme](screenshots/theme-glossy.png) | ![Glass theme](screenshots/theme-glass.png) |
+| ![Glossy theme](screenshots/theme-glossy.png?v=2) | ![Glass theme](screenshots/theme-glass.png?v=2) |
 | **Flat** | |
-| ![Flat theme](screenshots/theme-flat.png) | |
+| ![Flat theme](screenshots/theme-flat.png?v=2) | |
 
 ## What the app does on the phone
 
