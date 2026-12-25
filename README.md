@@ -30,6 +30,87 @@ Choose one under *Settings > Look*.
 | **Flat** | |
 | ![Flat theme](screenshots/theme-flat.png) | |
 
+## What the app does on the phone
+
+The phone shows what the PC is doing and lets you control it. The bar with **Home**, **Overview**, **Deck**,
+**Claude** and **More** is at the side when the phone is sideways and at the bottom when it is upright. The PC parts
+need the agent running; the clock, weather, notes and timers belong to the phone itself.
+
+### Home: your own desk panel
+
+Widgets and buttons on a grid that you arrange yourself (see [Arranging Home](#arranging-home)).
+
+| Widget | What it shows or does |
+|---|---|
+| Clock | Time, date and the weather now, the PC's name and whether it is connected by Wi-Fi or USB |
+| Media | What is playing on the PC, its position, play / pause, previous, next and the volume |
+| Claude Code | What Claude is working on right now and whether it is working or waiting for you |
+| PC | Processor, graphics temperature, memory and network in one small tile |
+| Shortcuts | Several Deck buttons together |
+| Forecast | The weather ahead |
+| Notifications | The latest notifications from the PC |
+| Notes | A note saved on the phone |
+| Home server | State of your CasaOS server |
+| Timer, Pomodoro | A countdown and a focus / break timer |
+
+Any single Deck button can be placed too. Ready-made layouts: **PhoneBox**, **Coding**, **Media**, **Monitor** and **Calm**.
+
+### Overview: how the PC is doing
+
+Processor load with every thread, memory and swap, CPU / graphics / board temperatures and fans, network speed up and
+down, every drive's used space, battery and uptime. A switch at the top changes to the home server and back.
+
+### Deck: a button panel for the PC
+
+* Open the browser, terminal, files or code editor, show the desktop, copy and paste.
+* Play / pause, previous, next, quieter, louder, mute, and microphone on / off.
+* **App volumes**: a separate volume for each program that is using sound.
+* Lock, sleep, restart and shut down. Restart and shut down need two taps.
+* Your own buttons from `deck.json` on the PC: start a program, open a web page or send a key combination.
+
+### Claude: follow Claude Code
+
+Your usage limits (5 hours and 7 days), each running session with its project and what it is doing, and the requests
+waiting for you. When Claude asks for permission, a full screen appears with the tool, the project, the exact command
+and the time left, and you choose **Allow once**, **Deny** or **Answer on the PC**. The phone vibrates, and the app
+comes to the front if it is allowed to keep running (see [Keep it on screen](#5-keep-it-on-screen)).
+
+### More
+
+* **Today & weather**: current weather, rain chance, humidity, wind, UV, sunrise and sunset, the next 24 hours and the
+  next days, plus the Pomodoro, timer and notes.
+* **PC notifications**: what arrived on the PC, with a button to clear the list on the phone.
+* **App volumes** and **Home server**.
+* **Busiest programs**: sorted by processor or memory, with **End** to close one (two taps).
+* **Alerts**: what is wrong right now and a history of what was.
+* **Settings**: theme, night clock, pairing, home server login, refresh speed, vibration, keep screen on and alert limits.
+
+### While it sits on your desk
+
+* A dim **night clock** during the hours you set, or while the PC is locked.
+* A banner and vibration when the processor, memory, temperature, disk or battery passes your limit, the PC stops
+  answering or a fan stops.
+* It can keep the screen on, and it uses the USB cable instead of Wi-Fi by itself when one is connected.
+
+### Arranging Home
+
+Hold a widget, or tap the gear.
+
+* **Move:** drag the widget. **Resize:** drag the round handle in its corner. **Remove:** tap ✕.
+* **+ Widget** adds a widget, **+ Button** adds a single Deck button, **Presets** applies a ready-made layout.
+* Tap **Done**. Sideways and upright each keep their own arrangement.
+
+### Good to know
+
+* Restart, shut down and ending a program take two taps.
+* Clearing notifications only hides them on the phone.
+* Set your city on the weather page (tap the weather on Home).
+* Deck buttons in `deck.json` can be of type `app`, `url`, `keys`, `lock` or `sleep`. The phone only sends the button's
+  id; what it runs is defined on the PC. On Linux, `keys` needs `ydotool` (Wayland) or `xdotool` (X11), and app
+  volumes need `pactl`.
+* Alerts (CPU, memory, temperature, disk, battery, PC not answering, stopped fan) show as a banner and vibration while
+  the app is open. Set the limits in Settings.
+
 ## Setup
 
 You need the agent on the PC and the app on the phone, both from the
@@ -94,35 +175,6 @@ gsettings set com.canonical.qtmir lifecycle-exempt-appids "['pcwatch.mojito']"
 
 This replaces the current list. Check it first with `gsettings get com.canonical.qtmir lifecycle-exempt-appids` and
 keep any entries already there. It uses more battery, so keep the phone plugged in.
-
-## Using the app
-
-| Tab | What is there |
-|---|---|
-| **Home** | Your own panel of widgets and buttons |
-| **Overview** | Processor, memory, cooling, network, storage, battery; a switch to the home server |
-| **Deck** | Shortcuts, media, volume, microphone, app volumes, restart and shut down (swipe for page 2) |
-| **Claude** | Usage limits, sessions and waiting requests |
-| **More** | Weather, notifications, app volumes, home server, busiest programs, alerts, settings |
-
-### Arranging Home
-
-Hold a widget, or tap the gear.
-
-* **Move:** drag the widget. **Resize:** drag the round handle in its corner. **Remove:** tap ✕.
-* **+ Widget** adds a widget, **+ Button** adds a single Deck button, **Presets** applies a ready-made layout.
-* Tap **Done**. Sideways and upright each keep their own arrangement.
-
-### Good to know
-
-* Restart, shut down and ending a program take two taps.
-* Clearing notifications only hides them on the phone.
-* Set your city on the weather page (tap the weather on Home).
-* Deck buttons in `deck.json` can be of type `app`, `url`, `keys`, `lock` or `sleep`. The phone only sends the button's
-  id; what it runs is defined on the PC. On Linux, `keys` needs `ydotool` (Wayland) or `xdotool` (X11), and app
-  volumes need `pactl`.
-* Alerts (CPU, memory, temperature, disk, battery, PC not answering, stopped fan) show as a banner and vibration while
-  the app is open. Set the limits in Settings.
 
 ## If something does not work
 
