@@ -1,95 +1,128 @@
 # PC Watch
 
-Monitor your computer from your phone over the local network (Wi-Fi/LAN, no cable).
+Turn an Ubuntu Touch phone into a desk panel for your computer: monitor it, control media and volume, press shortcut
+buttons, follow Claude Code and see the PC's notifications. It works over your own Wi-Fi/LAN or a USB cable.
 
-* `agent/` - **pcwatch-agent**, a single-file program for the PC (Windows and Linux, written in Go).
-* `app/` - **PC Watch**, a native QML app for **Ubuntu Touch 24.04** (`.click`, architecture `all`).
+* **pcwatch-agent** (`agent/`): a small single-file program that runs on the PC (Windows or Linux).
+* **PC Watch** (`app/`): the app on the phone (Ubuntu Touch 24.04).
 
-## PC side
+## Setup
 
-1. Build the agent (`scripts/build-agent.sh`) or take it from the releases, copy it anywhere on the PC and run it.
-   It prints three things: the PC's address(es), the port (8765) and a 10-character **pairing token**.
-2. Make it start automatically: `pcwatch-agent.exe -install` (Windows, starts at sign-in) or
-   `./pcwatch-agent-linux-amd64 -install` (Linux: copies itself to `~/.local/bin/pcwatch-agent`, adds
-   "PC Watch agent" to the app menu and an XDG autostart entry; no root needed). `-uninstall` removes it.
-   On first launch both versions also ask this in a dialog, and the tray icon has a "Start at login" switch.
-   Linux tray: works on KDE, XFCE and others with a StatusNotifier tray (GNOME needs the AppIndicator extension).
-   Launching it by hand opens the pairing QR page; launching it again while it runs just reopens that page.
-3. Windows Firewall will ask once. Allow **Private networks only**.
-4. Show the details again any time: `pcwatch-agent -show`. New token: `pcwatch-agent -new-token`.
+You need the agent on the PC and the app on the phone, both from the
+[releases page](https://github.com/Glmmd/pcwatch/releases/latest). Phone and PC must be on the same network,
+or connected by USB cable.
 
-What it costs the PC: about 10-25 MB of RAM, runs at lowest CPU priority, and does **no work at all**
-while the phone is not asking (every sample is taken on demand). Only the busiest-programs list reads
-the process table, and only while that tab is open.
+### 1. PC: Windows
 
-Temperatures and fans:
-* Linux: read directly from the kernel (`/sys/class/hwmon`), nothing to install.
-* Windows: Windows itself does not expose fans. Run LibreHardwareMonitor, enable
-  *Options > Remote Web Server* (port 8085) and the agent picks the sensors up automatically.
+1. Download `pcwatch-agent-windows-amd64.exe` and put it in a folder where it can stay.
+2. Run it. It is not code-signed, so SmartScreen may warn: *More info > Run anyway*.
+3. Say yes if it asks to start with Windows. A PC Watch icon appears in the system tray and a page with a QR code
+   opens in your browser.
+4. When Windows Firewall asks, allow **Private networks only**.
 
-Security: the monitoring pages use the token over plain HTTP, so only use them on a network you trust. Controls and the
-Claude Code panel go through `/api/s`, encrypted and authenticated (ChaCha20 + HMAC-SHA256, replay-protected) with a
-256-bit key that only travels inside the pairing QR code.
+### 1. PC: Linux
 
-## Phone side
+```sh
+chmod +x pcwatch-agent-linux-amd64
+./pcwatch-agent-linux-amd64 -install
+```
 
-Install the `.click` and open **PC Watch**. On first launch it opens the QR scanner:
-point it at the code the agent opens on the PC (`pcwatch-agent -qr` shows it again any time).
-The code carries the PC addresses, port and token; the app tries every address and keeps the one that answers.
-Fallbacks: *Settings > Quick pairing* has a "paste pairing link" box (the link is printed by the agent and
-shown on its pairing page), or type address + token by hand under *Your computer*.
-The pairing page (`http://127.0.0.1:8765/pair`) is served to the PC itself only - never to the network.
+This copies it to `~/.local/bin/pcwatch-agent`, adds it to the app menu and starts it at login (no root needed).
+Then launch **PC Watch agent**; the QR page opens. The tray icon works on KDE, XFCE and other desktops with a
+StatusNotifier tray (GNOME needs the AppIndicator extension). If your firewall blocks it, open TCP port 8765 for your
+local network. Use `-arm64` instead on ARM computers. Linux support for controls and notifications has not been
+tested on a real desktop yet.
 
-Tabs: Overview (CPU/threads, RAM, temperatures, fans, storage, network, PC battery, history graphs),
-Programs (busiest by CPU or memory), Alerts (live + history), Settings (limits, refresh speed).
+### 2. Phone
 
-Alerts: CPU, memory, temperature, disk and battery limits (must hold for 3 refreshes in a row),
-PC stopped answering, and a fan reading 0 RPM while the PC is warm. Shown as an in-app banner plus
-vibration while the app is open. (The system notification panel is not used: a tray-icon notification
-attempt crashed the Lomiri shell on close, so it was removed.)
+Copy `pcwatch.mojito_<version>_all.click` to the phone (for example into Downloads) and install it from the Terminal app:
 
-## Home, Deck, Claude and Today (v0.8)
+```sh
+pkcon install-local --allow-untrusted ~/Downloads/pcwatch.mojito_*_all.click
+```
 
-Scan the QR code again after updating from a version older than 0.7: controls need the new key.
+### 3. Pair
 
-* **Home**: a panel of widgets. Presets (PhoneBox, Coding, Media, Monitor, Calm) or your own choice and order: tap the
-  gear or hold a widget.
-* **USB cable**: the app uses it whenever the PC answers on the phone's USB network (10.15.19.x), else Wi-Fi.
-* **Notifications**: the PC's notifications on the phone. Off until ticked in the tray (*Show PC notifications on
-  phone*) or `-notifications on`. Linux watches the session bus (not yet tested).
-* **App volumes**: one slider per program (Deck page 2 or More). Linux needs `pactl`.
-* **End a program** (More > Busiest programs) and **Restart / Shut down** (Deck page 2) take two taps.
-* **Night clock**: dim clock between set hours and while the PC is locked (Settings).
-* **Home**: hold a widget (or tap the gear) to drag it, resize it by its corner, add or remove widgets, or pick a
-  preset. Single Deck buttons can be placed too (*+ Button*). Sideways and upright keep separate arrangements. The Claude Code widget shows the request, the current
-  step and the previous ones. Notifications can be cleared one by one or all (only on the phone).
-* **Deck**: now playing, volume, mic mute and shortcut buttons. Buttons are defined on the PC in `deck.json`
-  (tray > *Edit phone shortcuts*); types `app`, `url`, `keys`, `lock`, `sleep`. The phone only sends a button's id.
-* **Claude**: sessions, finished/waiting buzz, usage limits and context. Off until you tick *Claude Code panel* in the
-  tray (or `-claude on`): that adds hooks and a status line to `~/.claude/settings.json` (backup:
-  `settings.json.pcwatch-backup`). Limits and context come from the status line; an existing status line is kept.
-  *Answer Claude prompts from phone* (or `-claude-approve on`) is a separate switch, off by default: a prompt waits
-  45 s for the phone, then the PC asks as usual.
-* **Today**: clock, weather (Open-Meteo), pomodoro, timer, notes. Timers only buzz while the app is open.
-* Linux needs `ydotool` (Wayland) or `xdotool` (X11) for `keys` buttons. Not yet tested on a real Linux desktop.
+Open **PC Watch**. It starts the camera scanner: point it at the QR code on the PC. That is all.
+
+* Show the code again: tray icon > **Pair a phone**, or run the agent with `-qr`.
+* Camera not usable: copy the pairing link from that page into *Settings > Quick pairing*, or type the PC's address
+  and token by hand under *Your computer* (monitoring only; controls need the QR code or link).
+* **USB cable:** nothing to set up. The app switches to the cable by itself when it can reach the PC over it.
+
+### 4. Optional features (switch them on in the PC's tray menu)
+
+| Tray option | What it does |
+|---|---|
+| **Claude Code panel** | Shows Claude Code sessions on the phone. Adds hooks and a status line to `~/.claude/settings.json` (backup: `settings.json.pcwatch-backup`). Restart your Claude Code sessions afterwards. |
+| **Answer Claude prompts from phone** | Lets you Allow or Deny permission requests on the phone. A request waits 45 s for the phone, then the PC asks as usual. |
+| **Show PC notifications on phone** | Sends the PC's notifications to the paired phone. Private content, so it is off by default. |
+| **Edit phone shortcuts** | Opens `deck.json`, the list of your own Deck buttons. |
+
+### 5. Keep it on screen
+
+Turn on *Settings > Night clock* for a dim clock at night or while the PC is locked. Ubuntu Touch pauses apps in the
+background; to keep PC Watch running (so a Claude request can bring it to the front), run once on the phone:
+
+```sh
+gsettings set com.canonical.qtmir lifecycle-exempt-appids "['pcwatch.mojito']"
+```
+
+This replaces the current list. Check it first with `gsettings get com.canonical.qtmir lifecycle-exempt-appids` and
+keep any entries already there. It uses more battery, so keep the phone plugged in.
+
+## Using the app
+
+| Tab | What is there |
+|---|---|
+| **Home** | Your own panel of widgets and buttons |
+| **Overview** | Processor, memory, cooling, network, storage, battery; a switch to the home server |
+| **Deck** | Shortcuts, media, volume, microphone, app volumes, restart and shut down (swipe for page 2) |
+| **Claude** | Usage limits, sessions and waiting requests |
+| **More** | Weather, notifications, app volumes, home server, busiest programs, alerts, settings |
+
+### Arranging Home
+
+Hold a widget, or tap the gear.
+
+* **Move:** drag the widget. **Resize:** drag the round handle in its corner. **Remove:** tap ✕.
+* **+ Widget** adds a widget, **+ Button** adds a single Deck button, **Presets** applies a ready-made layout.
+* Tap **Done**. Sideways and upright each keep their own arrangement.
+
+### Good to know
+
+* Restart, shut down and ending a program take two taps.
+* Clearing notifications only hides them on the phone.
+* Set your city on the weather page (tap the weather on Home).
+* Deck buttons in `deck.json` can be of type `app`, `url`, `keys`, `lock` or `sleep`. The phone only sends the button's
+  id; what it runs is defined on the PC. On Linux, `keys` needs `ydotool` (Wayland) or `xdotool` (X11), and app
+  volumes need `pactl`.
+* Alerts (CPU, memory, temperature, disk, battery, PC not answering, stopped fan) show as a banner and vibration while
+  the app is open. Set the limits in Settings.
+
+## If something does not work
+
+| Problem | Try |
+|---|---|
+| Phone says the PC is offline | Same Wi-Fi? Firewall allowed for private networks? Agent running (tray icon)? Open *Settings > Test connection*. |
+| Monitoring works, buttons do not | Pair again by QR code or pairing link. |
+| Claude tab says not connected | Tick **Claude Code panel** and restart the Claude Code sessions. |
+| No notifications | Tick **Show PC notifications on phone**; on Windows allow notification access if asked. |
+| Fans or CPU temperature missing on Windows | See *Temperatures and fans* below. |
+
+Agent options: `-show` (connection details), `-qr`, `-new-token`, `-install`, `-uninstall`,
+`-claude on|off`, `-claude-approve on|off`, `-notifications on|off`.
+
+**Security:** monitoring pages use the pairing token over plain HTTP, so use it only on a network you trust. Controls,
+notifications and the Claude panel go through an encrypted, authenticated channel (ChaCha20 + HMAC-SHA256,
+replay-protected) with a 256-bit key that only travels inside the pairing QR code or link. The pairing page is served to
+the PC itself only.
 
 ## Building
 
 * Agent: `scripts/build-agent.sh` (Go; see `agent/go.mod` for the version). Output goes to `dist/`.
 * App: `PHONE=phablet@<phone-ip> PORT=8022 scripts/deploy-to-phone.sh` copies the app to the phone, runs
   `click build` there and installs it.
-
-## Look and layout (v0.3)
-
-* Settings > Look: **Glossy** (steel panels, chrome-gradient buttons with a shine and a sweeping sheen on tap),
-  **Glass** (translucent, violet accent) or **Flat**. Applies instantly. Defined in `app/qml/Skin.qml`.
-* Motion: pages cross-fade and a pill slides under the active tab. Live values (bars, numbers, graphs) update in one
-  step: gliding them after every refresh made the phone redraw the whole screen ~25 times per refresh (v0.5.7: ~8% of
-  a core at a 1 s refresh instead of ~56%). Lists keep their rows between refreshes and only update the values.
-* Landscape: the tab bar becomes a left rail, Overview uses 2-3 columns, Programs uses a grid, Alerts shows
-  status and history side by side, the scanner puts the viewfinder on the left.
-* The phone remembers the PC (name + every address from the QR). It prefers the Wi-Fi/LAN address over a USB-cable
-  address, and re-tries all remembered addresses by itself if the PC stops answering (e.g. new DHCP address).
 
 ## Temperatures and fans (what works without extra software)
 
@@ -104,9 +137,6 @@ Scan the QR code again after updating from a version older than 0.7: controls ne
   laptops, whose `bitland_mifs` driver reports 0 RPM for spinning fans. Delete that line from
   `~/.config/pcwatch/config.json` to test again after a kernel update.
 * A sleeping laptop NVIDIA GPU (runtime power management) is shown as "sleeping" and left alone: `nvidia-smi` would wake it.
-
-Styles (Settings > Look): **Cyber** (AMOLED black, monospaced, neon cyan/amber/green, corner brackets - default),
-Glossy, Glass, Flat.
 
 ## Home server tab (CasaOS)
 
