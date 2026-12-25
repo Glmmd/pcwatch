@@ -18,6 +18,18 @@ buttons, follow Claude Code and see the PC's notifications. It works over your o
 
 <img src="screenshots/home-upright.png" alt="Home screen held upright" width="320">
 
+### Themes
+
+Choose one under *Settings > Look*.
+
+| Panel (default) | Cyber |
+|---|---|
+| ![Panel theme](screenshots/theme-panel.png) | ![Cyber theme](screenshots/theme-cyber.png) |
+| **Glossy** | **Glass** |
+| ![Glossy theme](screenshots/theme-glossy.png) | ![Glass theme](screenshots/theme-glass.png) |
+| **Flat** | |
+| ![Flat theme](screenshots/theme-flat.png) | |
+
 ## Setup
 
 You need the agent on the PC and the app on the phone, both from the
