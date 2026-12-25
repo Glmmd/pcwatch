@@ -6,6 +6,18 @@ buttons, follow Claude Code and see the PC's notifications. It works over your o
 * **pcwatch-agent** (`agent/`): a small single-file program that runs on the PC (Windows or Linux).
 * **PC Watch** (`app/`): the app on the phone (Ubuntu Touch 24.04).
 
+## Screenshots
+
+| Home | Arranging Home |
+|---|---|
+| ![Home screen with widgets and buttons](screenshots/home.png) | ![Moving and resizing widgets](screenshots/home-editing.png) |
+| **Overview** | **Deck** |
+| ![PC overview](screenshots/overview.png) | ![Shortcut buttons](screenshots/deck.png) |
+| **Claude Code** | **More** |
+| ![Claude Code panel](screenshots/claude.png) | ![More page](screenshots/more.png) |
+
+<img src="screenshots/home-upright.png" alt="Home screen held upright" width="320">
+
 ## Setup
 
 You need the agent on the PC and the app on the phone, both from the
