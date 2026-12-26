@@ -8,7 +8,12 @@ buttons, follow Claude Code and see the PC's notifications. It works over your o
 * **pcwatch-agent** (`agent/`): a small single-file program that runs on the PC (Windows or Linux).
 * **PC Watch** (`app/`): the app on the phone (Ubuntu Touch 24.04).
 
-## New in 0.14
+## New in 0.16
+
+* **Deck your way:** hold a button to move, resize, recolour or remove it, and spread buttons over pages.
+* **Analog clock** widget for Home.
+
+Also since 0.12:
 
 * **Door camera (Home Assistant):** a **Camera** widget on Home, and live video with sound when you tap it.
 * **Motion alert:** red edges, a sound and vibration when your Home Assistant motion sensor sees something.
@@ -55,6 +60,7 @@ Widgets and buttons on a grid that you arrange yourself (see [Arranging Home](#a
 | Widget | What it shows or does |
 |---|---|
 | Clock | Time, date and the weather now, the PC's name and whether it is connected by Wi-Fi or USB |
+| Analog clock | A clock with hands, with the date when it is large enough |
 | Media | What is playing on the PC, its position, play / pause, previous, next and the volume |
 | Claude Code | What Claude is working on right now and whether it is working or waiting for you |
 | Brightness | One brightness slider for each monitor of the PC, lying or upright (the ↕ button on the widget while arranging) |
@@ -75,6 +81,10 @@ Processor load with every thread, memory and swap, CPU / graphics / board temper
 down, every drive's used space, battery and uptime. A switch at the top changes to the home server and back.
 
 ### Deck: a button panel for the PC
+
+Hold a button (or tap the gear) to make the Deck your own: drag to move, drag the round handle to resize, ✕ to remove and
+**+ Button** to put it back, tap a button to give it a colour or move it to another page. Sideways and upright each keep
+their own arrangement; **Reset deck** restores the original.
 
 * Open the browser, terminal, files or code editor, show the desktop, copy and paste.
 * Play / pause, previous, next, quieter, louder, mute, and microphone on / off.

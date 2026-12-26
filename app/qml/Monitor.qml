@@ -45,6 +45,11 @@ Item {
         property bool screensVertical: false   // Brightness widget: upright sliders
         property string layoutL: ""    // Home widgets and their places, sideways
         property string layoutP: ""    // and upright
+
+        property string deckL: ""      // Deck keys: page, place and size, sideways
+        property string deckP: ""      // and upright
+        property string deckHidden: "" // keys taken off the Deck
+        property string deckColors: "" // keys given another colour
         property int notesCleared: 0   // notifications up to this time are hidden
         property string notesGone: ""  // and these single ones
         property bool night: true       // dim clock between these hours

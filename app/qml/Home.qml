@@ -32,6 +32,7 @@ Item {
     // l / p = default [width, height] sideways / upright; min = smallest useful size
     readonly property var all: [
         { id: "clock", name: "Clock", l: [4, 4], p: [4, 3], min: [2, 2] },
+        { id: "analog", name: "Analog clock", l: [3, 3], p: [2, 2], min: [2, 2] },
         { id: "media", name: "Media", l: [4, 3], p: [4, 2], min: [2, 2] },
         { id: "claude", name: "Claude Code", l: [4, 3], p: [4, 3], min: [2, 1] },
         { id: "screens", name: "Brightness", l: [4, 2], p: [4, 2], min: [2, 2] },
@@ -207,7 +208,7 @@ Item {
 
                 Loader {
                     anchors.fill: parent
-                    sourceComponent: slot.wid.indexOf("key_") === 0 ? cKey : ({ pc: cPc, clock: cClock, media: cMedia, claude: cClaude, shortcuts: cKeys,
+                    sourceComponent: slot.wid.indexOf("key_") === 0 ? cKey : ({ pc: cPc, clock: cClock, analog: cAnalog, media: cMedia, claude: cClaude, shortcuts: cKeys,
                         forecast: cForecast, screens: cScreens, camera: cCamera, notes: cNotes, notifs: cNotifs, server: cServer, timer: cTimer, pomodoro: cPomo })[slot.wid]
                     onLoaded: if (slot.wid.indexOf("key_") === 0) item.wid = slot.wid
                 }
@@ -302,6 +303,11 @@ Item {
         caption: "Clock"; tint: "#818cf8"
         onHeld: home.editing = true
         HomeClock { anchors.fill: parent; mon: home.mon; link: home.link; weather: home.weather; onWeatherTapped: home.open("today") }
+    } }
+    Component { id: cAnalog; HomeTile {
+        tint: "#818cf8"
+        onHeld: home.editing = true
+        HomeAnalog { anchors.fill: parent; mon: home.mon }
     } }
     Component { id: cMedia; HomeTile {
         caption: "Media"; tint: "#e879f9"
