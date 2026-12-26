@@ -9,6 +9,7 @@ import "."
 Item {
     id: sp
     property var mon
+    property bool wantToken: false    // scanning a Home Assistant token instead of the PC's code
     property string msg: ""
     property bool busy: false
     property bool ok: false
@@ -88,13 +89,13 @@ Item {
             x: 0
             y: sp.land ? units.gu(2) : box.y - height - units.gu(2)
             width: parent.width; horizontalAlignment: sp.land ? Text.AlignLeft : Text.AlignHCenter; wrapMode: Text.Wrap
-            text: "Scan the QR code on your PC"; textSize: Label.Large; color: "white"
+            text: sp.wantToken ? "Scan the token's QR code" : "Scan the QR code on your PC"; textSize: Label.Large; color: "white"
         }
         PLabel {
             id: hint
             y: sp.land ? title.y + title.height + units.gu(2) : box.y + box.height + units.gu(2)
             width: parent.width; horizontalAlignment: sp.land ? Text.AlignLeft : Text.AlignHCenter; wrapMode: Text.Wrap
-            text: sp.msg !== "" ? sp.msg : "Start pcwatch-agent on the PC (it opens the code), then hold the phone steady in front of the screen."
+            text: sp.msg !== "" ? sp.msg : sp.wantToken ? "In Home Assistant: your profile, Security, Long-lived access tokens, Create token. Point the phone at the QR code it shows." : "Start pcwatch-agent on the PC (it opens the code), then hold the phone steady in front of the screen."
             color: sp.msg === "" ? Skin.sub : (sp.ok ? Skin.ok : Skin.warn)
         }
         Row {
@@ -137,6 +138,13 @@ Item {
     }
 
     function found(text) {
+        if (wantToken) {
+            if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(text)) { msg = "That isn't a Home Assistant token"; ok = false; retryTimer.start(); return }
+            mon.cfg.haToken = text
+            ok = true; msg = "Token saved"
+            closeTimer.start()
+            return
+        }
         if (mon.parsePairLink(text) === null) {
             msg = "That QR code isn't from PC Watch"
             ok = false

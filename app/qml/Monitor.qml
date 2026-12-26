@@ -30,6 +30,17 @@ Item {
         property bool popups: true
         property bool vibrate: true
         property bool keepOn: false
+        property string haHost: ""     // Home Assistant, for the camera and its motion sensor
+        property string haToken: ""
+        property string haCamera: ""
+        property string haMotion: ""
+        property bool haLive: true         // live video in full screen
+        property bool haLiveTrying: false  // set while the web engine starts, to notice a crash
+        property bool motionAlert: true
+        property bool motionSound: true
+        property bool motionVibrate: true
+        property bool sounds: true
+        property bool tapSounds: true
         property bool fullScreen: true   // hide the phone's top bar
         property bool screensVertical: false   // Brightness widget: upright sliders
         property string layoutL: ""    // Home widgets and their places, sideways
@@ -60,6 +71,8 @@ Item {
     property bool keepAwake: false     // Claude is working or asking: don't let the screen switch off
     onKeepAwakeChanged: applyKeepOn()
     property bool nightAwake: false    // the night clock is showing
+    property bool alertAwake: false    // motion alert or full-screen camera
+    onAlertAwakeChanged: applyKeepOn()
     onNightAwakeChanged: applyKeepOn()
     property bool online: false
     property bool everOnline: false
@@ -100,12 +113,12 @@ Item {
     }
     // Only touch the screensaver API when the user turns "keep screen on" on (created lazily).
     function applyKeepOn() {
-        if (!screenSaver && (st.keepOn || keepAwake || nightAwake)) {
+        if (!screenSaver && (st.keepOn || keepAwake || nightAwake || alertAwake)) {
             try {
                 screenSaver = Qt.createQmlObject('import QtQuick 2.12; import QtSystemInfo 5.0; ScreenSaver { screenSaverEnabled: true }', mon, "ss")
             } catch (e) { console.log("pcwatch: no screensaver control: " + e) }
         }
-        if (screenSaver) screenSaver.screenSaverEnabled = !(st.keepOn || keepAwake || nightAwake)
+        if (screenSaver) screenSaver.screenSaverEnabled = !(st.keepOn || keepAwake || nightAwake || alertAwake)
     }
     Connections { target: st; onKeepOnChanged: mon.applyKeepOn() }
 
@@ -307,6 +320,7 @@ Item {
     function notify(title, text) {
         alertRaised(title, text)
         banner = title + " - " + text
+        Sfx.play("warn")
         bannerTimer.restart()
         if (st.popups && tray) { try { tray.showMessage(title, text, 2, 8000) } catch (e) {} }
         if (st.vibrate && buzz) { try { buzz.start() } catch (e) {} }

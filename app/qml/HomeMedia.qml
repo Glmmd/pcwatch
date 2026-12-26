@@ -66,7 +66,7 @@ Item {
                         name: modelData === "prev" ? "media-skip-backward" : modelData === "next" ? "media-skip-forward"
                               : p.m && p.m.playing ? "media-playback-pause" : "media-playback-start"
                     }
-                    MouseArea { id: ma; anchors.fill: parent; onClicked: p.link.act("media", modelData) }
+                    MouseArea { id: ma; anchors.fill: parent; onClicked: { Sfx.tap(); p.link.act("media", modelData) } }
                 }
             }
             Icon {

@@ -11,6 +11,8 @@ Item {
     property var weather
     property var tools
     property var casa
+    property var ha
+    signal cameraRequested()
     signal open(string page)
     signal deckRequested()
     signal overviewRequested()
@@ -33,6 +35,7 @@ Item {
         { id: "media", name: "Media", l: [4, 3], p: [4, 2], min: [2, 2] },
         { id: "claude", name: "Claude Code", l: [4, 3], p: [4, 3], min: [2, 1] },
         { id: "screens", name: "Brightness", l: [4, 2], p: [4, 2], min: [2, 2] },
+        { id: "camera", name: "Camera", l: [4, 3], p: [4, 3], min: [2, 2] },
         { id: "pc", name: "PC", l: [2, 2], p: [2, 2], min: [2, 1] },
         { id: "shortcuts", name: "Shortcuts", l: [4, 2], p: [4, 2], min: [2, 1] },
         { id: "forecast", name: "Forecast", l: [4, 2], p: [4, 2], min: [2, 2] },
@@ -205,7 +208,7 @@ Item {
                 Loader {
                     anchors.fill: parent
                     sourceComponent: slot.wid.indexOf("key_") === 0 ? cKey : ({ pc: cPc, clock: cClock, media: cMedia, claude: cClaude, shortcuts: cKeys,
-                        forecast: cForecast, screens: cScreens, notes: cNotes, notifs: cNotifs, server: cServer, timer: cTimer, pomodoro: cPomo })[slot.wid]
+                        forecast: cForecast, screens: cScreens, camera: cCamera, notes: cNotes, notifs: cNotifs, server: cServer, timer: cTimer, pomodoro: cPomo })[slot.wid]
                     onLoaded: if (slot.wid.indexOf("key_") === 0) item.wid = slot.wid
                 }
 
@@ -315,6 +318,13 @@ Item {
         onHeld: home.editing = true
         HomeScreens { anchors.fill: parent; link: home.link; vertical: home.mon.cfg.screensVertical }
     } }
+    Component { id: cCamera; HomeTile {
+        caption: "Camera"; tint: "#f87171"
+        note: home.ha.moving ? "● motion" : ""
+        onHeld: home.editing = true
+        onTapped: home.cameraRequested()
+        HomeCamera { anchors.fill: parent; ha: home.ha }
+    } }
     Component { id: cPc; HomeTile {
         caption: "PC"; tint: "#2dd4bf"
         onHeld: home.editing = true
@@ -397,11 +407,11 @@ Item {
                 delegate: DeckKey {
                     readonly property var d: index < home.link.deck.length ? home.link.deck[index] : null
                     width: (kg.width - kg.spacing * (kg.columns - 1)) / kg.columns; height: kg.keyH
-                    label: d && kg.keyH > units.gu(7) ? d.label : ""
+                    label: !d ? "" : logic.confirmId === d.id ? "Tap again" : kg.keyH > units.gu(7) ? d.label : ""
+                    active: d !== null && logic.confirmId === d.id
                     icon: d ? (d.icon || ({ browser: "stock_website", terminal: "terminal-app-symbolic", files: "document-open", editor: "compose", desktop: "computer-symbolic", copy: "edit-copy", paste: "edit-paste", lock: "system-lock-screen", sleep: "system-suspend" })[d.id] || "view-grid-symbolic") : ""
                     tint: d && d.color !== "" ? d.color : Skin.accent
-                    // keys that need a second tap are left to the Deck page
-                    onClicked: d.confirm ? home.deckRequested() : home.link.act("run", d.id)
+                    onClicked: if (d) logic.press(logic.shortcut(d))
                 }
             }
         }

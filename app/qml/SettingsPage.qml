@@ -6,6 +6,8 @@ Flickable {
     id: fl
     property var mon
     signal scanRequested()
+    signal tokenScanRequested()
+    property var ha
 
     readonly property real gap: units.gu(1.2)
     readonly property int cols: width > units.gu(62) ? 2 : 1
@@ -81,6 +83,59 @@ Flickable {
                     PButton { small: true; text: "Flat"; tone: mon.cfg.style === "flat" ? "primary" : "neutral"; onClicked: mon.cfg.style = "flat" }
                 }
                 Toggle { label: "Hide the phone's top bar"; value: mon.cfg.fullScreen; onToggled: mon.cfg.fullScreen = v }
+            }
+
+            Card {
+                title: "Sounds"
+                Toggle { label: "App sounds"; value: mon.cfg.sounds; onToggled: mon.cfg.sounds = v }
+                Toggle { label: "Click on buttons"; value: mon.cfg.tapSounds; onToggled: mon.cfg.tapSounds = v }
+                PLabel { width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small; text: "Loudness follows the phone's media volume." }
+            }
+
+            Card {
+                title: "Camera (Home Assistant)"
+                PLabel { text: "Address"; color: Skin.text }
+                TextField {
+                    width: parent.width
+                    text: mon.cfg.haHost
+                    placeholderText: "192.168.1.10:8123"
+                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhUrlCharactersOnly
+                    onTextChanged: if (text.trim() !== mon.cfg.haHost) mon.cfg.haHost = text.trim()
+                }
+                PLabel { text: "Long-lived access token"; color: Skin.text }
+                TextField {
+                    width: parent.width
+                    text: mon.cfg.haToken
+                    echoMode: TextInput.Password
+                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
+                    onTextChanged: if (text.trim() !== mon.cfg.haToken) mon.cfg.haToken = text.trim()
+                }
+                Flow {
+                    width: parent.width; spacing: units.gu(1)
+                    PButton { small: true; tone: "neutral"; text: "Scan token QR"; onClicked: fl.tokenScanRequested() }
+                    PButton { small: true; text: "Find cameras"; enabled: fl.ha.configured; onClicked: fl.ha.discover() }
+                }
+                PLabel { visible: fl.ha.problem !== ""; text: fl.ha.problem; width: parent.width; wrapMode: Text.Wrap; color: Skin.warn }
+                PLabel { visible: mon.cfg.haCamera !== ""; width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small; text: "Camera: " + mon.cfg.haCamera }
+                Flow {
+                    width: parent.width; spacing: units.gu(1)
+                    Repeater {
+                        model: fl.ha.cameras
+                        delegate: PButton { small: true; text: modelData.name; tone: mon.cfg.haCamera === modelData.id ? "primary" : "neutral"; onClicked: mon.cfg.haCamera = modelData.id }
+                    }
+                }
+                PLabel { visible: mon.cfg.haMotion !== ""; width: parent.width; wrapMode: Text.Wrap; color: Skin.sub; textSize: Label.Small; text: "Motion sensor: " + mon.cfg.haMotion }
+                Flow {
+                    width: parent.width; spacing: units.gu(1)
+                    Repeater {
+                        model: fl.ha.sensors
+                        delegate: PButton { small: true; text: modelData.name; tone: mon.cfg.haMotion === modelData.id ? "primary" : "neutral"; onClicked: mon.cfg.haMotion = modelData.id }
+                    }
+                }
+                Toggle { label: "Live video in full screen"; value: mon.cfg.haLive; onToggled: mon.cfg.haLive = v }
+                Toggle { label: "Alert on motion (red edges)"; value: mon.cfg.motionAlert; onToggled: mon.cfg.motionAlert = v }
+                Toggle { label: "Alert sound"; value: mon.cfg.motionSound; onToggled: mon.cfg.motionSound = v }
+                Toggle { label: "Alert vibration"; value: mon.cfg.motionVibrate; onToggled: mon.cfg.motionVibrate = v }
             }
 
             Card {

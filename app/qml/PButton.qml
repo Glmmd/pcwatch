@@ -115,6 +115,6 @@ Item {
     MouseArea {
         id: ma
         anchors.fill: parent
-        onClicked: { if (b.shiny) sweep.restart(); b.clicked() }
+        onClicked: { Sfx.tap(); if (b.shiny) sweep.restart(); b.clicked() }
     }
 }

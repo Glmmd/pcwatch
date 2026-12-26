@@ -2,7 +2,9 @@
     "policy_groups": [
         "networking",
         "camera",
-        "keep-display-on"
+        "keep-display-on",
+        "audio",
+        "webview"
     ],
     "policy_version": 2404.1
 }

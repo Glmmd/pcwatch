@@ -7,7 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"golang.org/x/sys/windows"
 	"io"
+	"log"
 	"math"
 	"os/exec"
 	"runtime"
@@ -236,10 +239,32 @@ func lockPC() error {
 	return nil
 }
 
+// Windows refuses to sleep for a process that hasn't switched on its "shut down the system"
+// privilege; it is there for a normal user, but off until asked for.
+func allowSleep() error {
+	var t windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &t); err != nil {
+		return err
+	}
+	defer t.Close()
+	p := windows.Tokenprivileges{PrivilegeCount: 1}
+	p.Privileges[0].Attributes = windows.SE_PRIVILEGE_ENABLED
+	name, _ := windows.UTF16PtrFromString("SeShutdownPrivilege")
+	if err := windows.LookupPrivilegeValue(nil, name, &p.Privileges[0].Luid); err != nil {
+		return err
+	}
+	return windows.AdjustTokenPrivileges(t, false, &p, 0, nil, nil)
+}
+
 func sleepPC() error {
+	if err := allowSleep(); err != nil {
+		return fmt.Errorf("Windows did not allow sleep: %w", err)
+	}
 	go func() {
 		time.Sleep(700 * time.Millisecond) // let the phone get its answer first
-		syscall.NewLazyDLL("powrprof.dll").NewProc("SetSuspendState").Call(0, 0, 0)
+		if r, _, e := syscall.NewLazyDLL("powrprof.dll").NewProc("SetSuspendState").Call(0, 0, 0); r&0xff == 0 {
+			log.Printf("sleep failed: %v", e)
+		}
 	}()
 	return nil
 }

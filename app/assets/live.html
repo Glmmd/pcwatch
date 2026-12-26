@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden }
+  video { width: 100%; height: 100%; object-fit: contain }
+</style>
+</head>
+<body>
+<video id="v" autoplay muted playsinline></video>
+<script>
+// Live camera over WebRTC. Home Assistant passes the connection setup on to its go2rtc; the video then
+// comes straight from there. The app calls start() and reads the progress from the page title.
+var ws = null, pc = null, session = "", mine = [], theirs = [], answered = false, ended = false
+var video = document.getElementById("v")
+
+function fail(why) {
+  if (ended) return
+  stop()
+  document.title = "failed: " + why
+}
+function stop() {
+  ended = true
+  if (ws) { ws.onclose = ws.onerror = ws.onmessage = null; ws.close(); ws = null }
+  if (pc) { pc.close(); pc = null }
+}
+// Every 10 s, how the video arrived (numbers only), for the phone's log
+var shown = 0, gaps = 0, longest = 0, last = 0, before = null
+function frame(now) {
+  if (last) { longest = Math.max(longest, now - last); if (now - last > 100) gaps++ }
+  last = now; shown++
+  video.requestVideoFrameCallback(frame)
+}
+if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(frame)
+setInterval(function () {
+  if (!pc || ended) { before = null; last = 0; return }
+  pc.getStats().then(function (r) {
+    var v = null, pair = null
+    r.forEach(function (x) {
+      if (x.type === "inbound-rtp" && x.kind === "video") v = x
+      if (x.type === "candidate-pair" && x.nominated && x.state === "succeeded") pair = x
+    })
+    if (!v) return
+    var c = { got: v.framesReceived || v.framesDecoded, lost: v.packetsLost, drop: v.framesDropped || 0, nack: v.nackCount || 0, shown: shown, gaps: gaps }
+    var via = pair && r.get(pair.localCandidateId)
+    if (before) console.log("live 10s: received " + (c.got - before.got) + " shown " + (c.shown - before.shown) + " dropped " + (c.drop - before.drop) +
+      " lost " + (c.lost - before.lost) + " resent " + (c.nack - before.nack) + " stutters " + (c.gaps - before.gaps) + " longest " + Math.round(longest) +
+      "ms " + (via ? via.protocol : "?"))
+    before = c; longest = 0
+  })
+}, 10000)
+
+function setSound(on) { video.muted = !on; video.play().catch(function () {}) }
+
+function start(o) {
+  stop()
+  ended = false; session = ""; mine = []; theirs = []; answered = false
+  document.title = "connecting"
+  var id = 1, offerId = 0
+  function send(m) { m.id = id++; ws.send(JSON.stringify(m)); return m.id }
+  function sendCandidate(c) {
+    send({ type: "camera/webrtc/candidate", entity_id: o.entity, session_id: session,
+           candidate: { candidate: c.candidate, sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex } })
+  }
+  function addCandidate(c) {
+    if (!c.sdpMid && c.sdpMLineIndex == null) c.sdpMid = "0"
+    pc.addIceCandidate(c).catch(function () {})
+  }
+  try {
+    var codecs = window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities("video")
+    if (codecs && !codecs.codecs.some(function (c) { return /h264/i.test(c.mimeType) })) return fail("this phone can't play H.264 live")
+    pc = new RTCPeerConnection()
+    ws = new WebSocket(o.url)
+  } catch (e) { return fail(String(e.message || e)) }
+
+  var stream = new MediaStream()
+  video.srcObject = stream
+  pc.ontrack = function (e) {
+    // Wi-Fi delivers in bursts: hold half a second of video so a late packet doesn't show as a stutter
+    if ("playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0.5
+    stream.addTrack(e.track)
+  }
+  pc.onicecandidate = function (e) {
+    if (!e.candidate || !e.candidate.candidate) return
+    if (session) sendCandidate(e.candidate); else mine.push(e.candidate)
+  }
+  pc.onconnectionstatechange = function () { if (pc && pc.connectionState === "failed") fail("no route to the video") }
+  video.onplaying = function () { if (!ended) document.title = "playing" }
+
+  ws.onerror = ws.onclose = function () { fail("lost Home Assistant") }
+  ws.onmessage = function (msg) {
+    var m = JSON.parse(msg.data)
+    if (m.type === "auth_required") return ws.send(JSON.stringify({ type: "auth", access_token: o.token }))
+    if (m.type === "auth_invalid") return fail("the token was refused")
+    if (m.type === "auth_ok") {
+      pc.addTransceiver("video", { direction: "recvonly" })
+      pc.addTransceiver("audio", { direction: "recvonly" })
+      pc.createOffer().then(function (offer) {
+        return pc.setLocalDescription(offer).then(function () {
+          offerId = send({ type: "camera/webrtc/offer", entity_id: o.entity, offer: offer.sdp })
+        })
+      }).catch(function (e) { fail(String(e.message || e)) })
+      return
+    }
+    if (m.id !== offerId) return
+    if (m.type === "result") { if (!m.success) fail((m.error && m.error.message) || "refused"); return }
+    var ev = m.event || {}
+    if (ev.type === "session") { session = ev.session_id; mine.forEach(sendCandidate); mine = [] }
+    else if (ev.type === "answer")
+      pc.setRemoteDescription({ type: "answer", sdp: ev.answer }).then(function () {
+        answered = true; theirs.forEach(addCandidate); theirs = []
+      }).catch(function (e) { fail(String(e.message || e)) })
+    else if (ev.type === "candidate") { if (answered) addCandidate(ev.candidate); else theirs.push(ev.candidate) }
+    else if (ev.type === "error") fail(ev.message || "the camera stream failed")
+  }
+}
+</script>
+</body>
+</html>

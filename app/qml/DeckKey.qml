@@ -40,5 +40,5 @@ Rectangle {
             elide: Text.ElideRight
         }
     }
-    MouseArea { id: ma; anchors.fill: parent; onClicked: k.clicked(); onPressAndHold: k.held() }
+    MouseArea { id: ma; anchors.fill: parent; onClicked: { Sfx.tap(); k.clicked() } onPressAndHold: k.held() }
 }

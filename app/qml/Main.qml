@@ -41,6 +41,9 @@ MainView {
     Weather { id: weather; mon: mon }
     Tools { id: tools; mon: mon; link: link }
     Link { id: link; mon: mon }
+    HomeAssistant { id: ha; mon: mon }
+    Binding { target: Sfx; property: "on"; value: mon.cfg.sounds }
+    Binding { target: Sfx; property: "taps"; value: mon.cfg.tapSounds }
 
     property bool ovServer: false   // Overview switch: false = PC (default), true = home server
     function open(page) { tab = 3; sub = page }
@@ -116,7 +119,11 @@ MainView {
                 shown: root.tab === 0
                 Home {
                     id: homeView
-                    anchors.fill: parent; mon: mon; link: link; weather: weather; tools: tools; casa: casa
+                    anchors.fill: parent; mon: mon; link: link; weather: weather; tools: tools; casa: casa; ha: ha
+                    onCameraRequested: {
+                        if (ha.configured && mon.cfg.haCamera !== "") camFull.shown = true
+                        else root.open("settings")
+                    }
                     onOpen: root.open(page)
                     onDeckRequested: root.tab = 2
                     onOverviewRequested: root.tab = 1
@@ -155,7 +162,7 @@ MainView {
             PageHost { shown: root.tab === 3 && root.sub === "server"; Server { anchors.fill: parent; mon: mon; casa: casa; onSettingsRequested: root.open("settings") } }
             PageHost { shown: root.tab === 3 && root.sub === "programs"; Programs { anchors.fill: parent; mon: mon; link: link; active: root.tab === 3 && root.sub === "programs" } }
             PageHost { shown: root.tab === 3 && root.sub === "alerts"; AlertsPage { anchors.fill: parent; mon: mon } }
-            PageHost { shown: root.tab === 3 && root.sub === "settings"; SettingsPage { anchors.fill: parent; mon: mon; casa: casa; onScanRequested: root.scanning = true } }
+            PageHost { shown: root.tab === 3 && root.sub === "settings"; SettingsPage { anchors.fill: parent; mon: mon; casa: casa; ha: ha; onScanRequested: root.scanning = true; onTokenScanRequested: { scanner.wantToken = true; root.scanning = true } } }
         }
 
         // ---- navigation: bottom bar (portrait) / left rail (landscape) ----
@@ -252,7 +259,7 @@ MainView {
                         opacity: dim ? 0.4 : 1
                         Timer { interval: 800; repeat: true; running: parent.visible && mon.appActive; onTriggered: parent.dim = !parent.dim }
                     }
-                    MouseArea { anchors.fill: parent; onClicked: { if (root.tab === index) root.sub = ""; root.tab = index } }
+                    MouseArea { anchors.fill: parent; onClicked: { Sfx.tap(); if (root.tab === index) root.sub = ""; root.tab = index } }
                 }
             }
         }
@@ -268,6 +275,8 @@ MainView {
         }
 
         NightClock { anchors.fill: parent; z: 18; mon: mon; link: link; weather: weather }
+        CameraFull { id: camFull; anchors.fill: parent; z: 19; ha: ha }
+        MotionAlert { id: motionAlert; anchors.fill: parent; z: 19.5; ha: ha; link: link; viewing: camFull.shown; onView: camFull.shown = true }
         Approve { anchors.fill: parent; z: 20; link: link }
 
         ScanPage {
@@ -278,7 +287,7 @@ MainView {
             opacity: root.scanning ? 1 : 0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: 220 } }
-            onClosed: { root.scanning = false; if (manual) root.open("settings") }
+            onClosed: { root.scanning = false; if (manual || wantToken) root.open("settings"); wantToken = false }
         }
     }
 }

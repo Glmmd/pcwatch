@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=PC Watch
 Comment=Monitor your computer from your phone
-Exec=qmlscene qml/Main.qml
+Exec=env "QTWEBENGINE_CHROMIUM_FLAGS=--enable-gpu-rasterization --enable-features=OverlayScrollbar --disable-accelerated-video-decode --disable-features=MojoVideoDecoder,WebAuth,WebAuthentication" qmlscene qml/Main.qml
 Icon=assets/icon.svg
 Terminal=false
 Type=Application

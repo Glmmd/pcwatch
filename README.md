@@ -8,12 +8,15 @@ buttons, follow Claude Code and see the PC's notifications. It works over your o
 * **pcwatch-agent** (`agent/`): a small single-file program that runs on the PC (Windows or Linux).
 * **PC Watch** (`app/`): the app on the phone (Ubuntu Touch 24.04).
 
-## New in 0.12
+## New in 0.14
 
-* **Brightness widget:** one slider for each monitor of the PC, lying or upright. Add it with **+ Widget** while
-  arranging Home; the round arrow button on it switches between the two. It needs agent 0.12 or newer on the PC, so
-  update the agent together with the app.
-* **Full screen:** the app now hides the phone's top bar. Switch it off under **Settings** > **Look**.
+* **Door camera (Home Assistant):** a **Camera** widget on Home, and live video with sound when you tap it.
+* **Motion alert:** red edges, a sound and vibration when your Home Assistant motion sensor sees something.
+* **App sounds,** which you can turn off.
+* **Sleep PC** works from the Home **Shortcuts** widget too (tap twice).
+* **USB cable:** the app now looks for the cable even when it is not on screen.
+
+From 0.12: a **Brightness** widget (a slider for each monitor) and full screen without the phone's top bar.
 
 ## Screenshots
 
@@ -55,6 +58,7 @@ Widgets and buttons on a grid that you arrange yourself (see [Arranging Home](#a
 | Media | What is playing on the PC, its position, play / pause, previous, next and the volume |
 | Claude Code | What Claude is working on right now and whether it is working or waiting for you |
 | Brightness | One brightness slider for each monitor of the PC, lying or upright (the ↕ button on the widget while arranging) |
+| Camera | A picture from your Home Assistant camera, refreshed every few moments; tap it for full screen and live video |
 | PC | Processor, graphics temperature, memory and network in one small tile |
 | Shortcuts | Several Deck buttons together |
 | Forecast | The weather ahead |
@@ -94,7 +98,7 @@ choose **Allow once**, **Deny** or **Answer on the PC**. The app comes to the fr
 * **App volumes** and **Home server**.
 * **Busiest programs**: sorted by processor or memory, with **End** to close one (two taps).
 * **Alerts**: what is wrong right now and a history of what was.
-* **Settings**: theme, hiding the phone's top bar, night clock, pairing, home server login, refresh speed, vibration, keep screen on and alert limits.
+* **Settings**: theme, hiding the phone's top bar, sounds, camera, night clock, pairing, home server login, refresh speed, vibration, keep screen on and alert limits.
 
 ### While it sits on your desk
 
@@ -191,12 +195,30 @@ gsettings set com.canonical.qtmir lifecycle-exempt-appids "['pcwatch.mojito']"
 This replaces the current list. Check it first with `gsettings get com.canonical.qtmir lifecycle-exempt-appids` and
 keep any entries already there. It uses more battery, so keep the phone plugged in.
 
+### 6. Door camera (Home Assistant)
+
+This is optional and needs no agent on the PC: the phone talks to Home Assistant itself.
+
+1. In Home Assistant open your profile > **Security** > **Long-lived access tokens** > **Create token**. Keep the
+   window with its QR code open.
+2. On the phone open *Settings > Camera (Home Assistant)*, enter the address (for example `192.168.1.10:8123`) and
+   tap **Scan token QR**.
+3. Tap **Find cameras**, then choose the camera and, for alerts, the motion sensor.
+4. On Home add the **Camera** widget with **+ Widget**.
+
+* The small widget shows still pictures. Full screen shows live video over WebRTC, which needs Home Assistant's go2rtc
+  and a camera stream in **H.264** (H.265 does not play on the phone; many cameras have an H.264 substream).
+* The motion alert works while the app is on screen. Switch the alert, its sound and its vibration separately in Settings.
+* The token gives full access to your Home Assistant. It is stored on the phone (plain text in the app's settings
+  file) and sent over your network as your Home Assistant address allows (plain HTTP by default).
+
 ## If something does not work
 
 | Problem | Try |
 |---|---|
 | Phone says the PC is offline | Same Wi-Fi? Firewall allowed for private networks? Agent running (tray icon)? Open *Settings > Test connection*. |
 | Monitoring works, buttons do not | Pair again by QR code or pairing link. |
+| Live video says "stream source is not supported by go2rtc" after Home Assistant restarts | Reload the **go2rtc** integration once Home Assistant has started (an automation with the `homeassistant.reload_config_entry` action does it for you). Seen on Home Assistant 2026.5 with a generic camera. |
 | Claude widget says to turn on the panel | Tick **Claude Code panel** and restart the Claude Code sessions. |
 | No notifications | Tick **Show PC notifications on phone**; on Windows allow notification access if asked. |
 | Fans or CPU temperature missing on Windows | See *Temperatures and fans* below. |

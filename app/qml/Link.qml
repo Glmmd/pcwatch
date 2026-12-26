@@ -114,12 +114,15 @@ Item {
         var busy = r.claude.prompts.length > 0
         for (var k = 0; k < list.length; k++) if (list[k].state === "working") busy = true
         mon.keepAwake = busy
-        if (r.claude.prompts.length > seenPrompts) {
+        var asked = r.claude.prompts.length > seenPrompts
+        if (asked) {
             buzz = true
             if (!mon.appActive) comeForward()
         }
         seenPrompts = r.claude.prompts.length
         if (buzz && mon.cfg.vibrate && mon.buzz) { try { mon.buzz.start() } catch (e) {} }
+        if (asked) Sfx.play("prompt")
+        else if (buzz) Sfx.play("done")
     }
 
     // Ask the system to show this app (it is already running, so it is only brought to the front).
@@ -141,6 +144,7 @@ Item {
         if (l.length > 0 || newestNote >= 0 || noteSeq > 0) newestNote = Math.max(newestNote, top)
         if (fresh) {
             say(fresh.app + ": " + fresh.title)
+            Sfx.play("notify")
             if (mon.cfg.vibrate && mon.buzz) { try { mon.buzz.start() } catch (e) {} }
         }
     }
@@ -193,8 +197,8 @@ Item {
 
     // While on Wi-Fi, look for the PC on the USB cable (the phone's USB network is 10.15.19.x).
     Timer {
-        interval: 5000; repeat: true; triggeredOnStart: true
-        running: link.paired && link.mon.appActive && !link.mon.usb
+        interval: link.mon.appActive ? 5000 : 15000; repeat: true; triggeredOnStart: true
+        running: link.paired && !link.mon.usb
         onTriggered: {
             if (link.probing) return
             var l = link.mon.cfg.addrs.split(",").filter(function (h) { return /^10\.15\.19\.\d+$/.test(h) })
