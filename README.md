@@ -8,6 +8,13 @@ buttons, follow Claude Code and see the PC's notifications. It works over your o
 * **pcwatch-agent** (`agent/`): a small single-file program that runs on the PC (Windows or Linux).
 * **PC Watch** (`app/`): the app on the phone (Ubuntu Touch 24.04).
 
+## New in 0.17
+
+* **What is playing:** the Media widget shows the cover art, or the icon of the app that is playing.
+* **Seek bar:** drag it to jump to another point on the PC.
+
+Both need the 0.17 agent on the PC.
+
 ## New in 0.16
 
 * **Deck your way:** hold a button to move, resize, recolour or remove it, and spread buttons over pages.
@@ -61,7 +68,7 @@ Widgets and buttons on a grid that you arrange yourself (see [Arranging Home](#a
 |---|---|
 | Clock | Time, date and the weather now, the PC's name and whether it is connected by Wi-Fi or USB |
 | Analog clock | A clock with hands, with the date when it is large enough |
-| Media | What is playing on the PC, its position, play / pause, previous, next and the volume |
+| Media | What is playing on the PC with its cover or app icon, a bar you can drag to seek, play / pause, previous, next and the volume |
 | Claude Code | What Claude is working on right now and whether it is working or waiting for you |
 | Brightness | One brightness slider for each monitor of the PC, lying or upright (the ↕ button on the widget while arranging) |
 | Camera | A picture from your Home Assistant camera, refreshed every few moments; tap it for full screen and live video |

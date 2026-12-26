@@ -133,7 +133,27 @@ func mediaState() Media {
 	if us, ok := p["Position"].Value().(int64); ok && m.Dur > 0 {
 		m.Pos = min(m.Dur, int(us/1e6))
 	}
+	m.Seek, _ = p["CanSeek"].Value().(bool)
+	if md, ok := p["Metadata"].Value().(map[string]dbus.Variant); ok {
+		u, _ := md["mpris:artUrl"].Value().(string)
+		m.Art = loadArt(u)
+	}
 	return m
+}
+
+func mediaSeek(seconds int) error {
+	o, p := player()
+	if o == nil {
+		return errors.New("no media player is running")
+	}
+	md, _ := p["Metadata"].Value().(map[string]dbus.Variant)
+	id, ok := md["mpris:trackid"].Value().(dbus.ObjectPath)
+	if can, _ := p["CanSeek"].Value().(bool); !can || !ok {
+		return errors.New("this player does not allow moving the position")
+	}
+	err := o.Call("org.mpris.MediaPlayer2.Player.SetPosition", 0, id, int64(seconds)*1e6).Err
+	time.Sleep(200 * time.Millisecond)
+	return err
 }
 
 func mediaKey(k string) error {

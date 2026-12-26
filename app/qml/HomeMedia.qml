@@ -21,11 +21,25 @@ Item {
         Rectangle {
             id: art
             width: Math.min(units.gu(8) * p.zm, p.height * 0.34, p.width * 0.28); height: width; radius: units.gu(1.4)
-            gradient: Gradient {
+            color: "transparent"
+            gradient: shot.visible ? null : plain
+            Gradient {
+                id: plain
                 GradientStop { position: 0.0; color: "#e879f9" }
                 GradientStop { position: 1.0; color: "#4f46e5" }
             }
-            Icon { anchors.centerIn: parent; width: parent.width * 0.5; height: width; name: "stock_music"; color: "white" }
+            Icon { anchors.centerIn: parent; visible: !shot.visible; width: parent.width * 0.5; height: width; name: "stock_music"; color: "white" }
+            // the cover, or the playing app's own icon, over the default tile
+            Image { id: pic; visible: false; source: p.link.art; fillMode: Image.PreserveAspectCrop; asynchronous: true }
+            LomiriShape {
+                id: shot
+                anchors.fill: parent
+                visible: p.link.art !== "" && pic.status === Image.Ready
+                radius: "medium"
+                backgroundColor: "#11151b"
+                source: pic
+                sourceFillMode: LomiriShape.PreserveAspectCrop
+            }
         }
         Column {
             width: parent.width - art.width - parent.spacing
@@ -38,13 +52,33 @@ Item {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         spacing: units.gu(0.6)
         Item {
-            width: parent.width; height: units.gu(2.2)
+            id: seek
+            width: parent.width; height: units.gu(seek.can ? 3.2 : 2.2)
             visible: p.m !== null && p.m.dur > 0 && p.height >= units.gu(15)
+            readonly property bool can: p.m !== null && p.m.seek === true     // else it only shows progress
+            property int drag: -1
+            readonly property int at: drag >= 0 ? drag : p.pos
+            readonly property real part: p.m && p.m.dur > 0 ? Math.min(1, at / p.m.dur) : 0
+            function to(x) { return Math.round(Math.max(0, Math.min(1, x / width)) * p.m.dur) }
             Rectangle {
+                y: seek.can ? units.gu(0.7) : 0
                 width: parent.width; height: units.gu(0.6); radius: height / 2; color: Skin.track
-                Rectangle { height: parent.height; radius: parent.radius; color: Skin.text; width: p.m && p.m.dur > 0 ? parent.width * p.pos / p.m.dur : 0 }
+                Rectangle { height: parent.height; radius: parent.radius; color: Skin.text; width: parent.width * seek.part }
             }
-            PLabel { anchors.bottom: parent.bottom; text: p.mmss(p.pos); color: Skin.sub; textSize: Label.XxSmall }
+            Rectangle {
+                visible: seek.can
+                x: (seek.width - width) * seek.part; y: units.gu(0.1); width: units.gu(1.8); height: width; radius: width / 2; color: Skin.text
+            }
+            MouseArea {
+                enabled: seek.can
+                anchors { fill: parent; topMargin: -units.gu(1) }
+                preventStealing: true
+                onPressed: seek.drag = seek.to(mouse.x)
+                onPositionChanged: seek.drag = seek.to(mouse.x)
+                onReleased: { var v = seek.drag; p.pos = v; seek.drag = -1; p.link.act("seek", "", v) }
+                onCanceled: seek.drag = -1
+            }
+            PLabel { anchors.bottom: parent.bottom; text: p.mmss(seek.at); color: seek.drag >= 0 ? Skin.text : Skin.sub; textSize: Label.XxSmall }
             PLabel { anchors { bottom: parent.bottom; right: parent.right } text: p.m ? p.mmss(p.m.dur) : ""; color: Skin.sub; textSize: Label.XxSmall }
         }
         Row {

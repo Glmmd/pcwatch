@@ -21,6 +21,9 @@ Item {
     property int seenPrompts: 0
     property bool polling: false
     property var mixer: []
+    property string art: ""          // picture of what is playing, "" = none
+    property string artId: ""
+    property string artAsked: ""
     property var screens: null       // monitors and their brightness, once asked for
     property bool screensOld: false  // the agent is too old to list them
     property var allNotes: []
@@ -93,6 +96,7 @@ Item {
         if (sent !== gen && state_) { r.media = state_.media; r.audio = state_.audio }
         if (r.screens && sent === gen) screens = r.screens
         state_ = r
+        takeArt(r)
         if (r.mixer) mixer = r.mixer
         if (r.notes) takeNotes(r.notes)
         if (r.notifications) {
@@ -123,6 +127,17 @@ Item {
         if (buzz && mon.cfg.vibrate && mon.buzz) { try { mon.buzz.start() } catch (e) {} }
         if (asked) Sfx.play("prompt")
         else if (buzz) Sfx.play("done")
+    }
+
+    // The picture is big, so it is fetched once per id rather than sent with every poll.
+    function takeArt(r) {
+        if (r.art) { artId = r.art.id; art = r.art.data }
+        var want = (r.media && r.media.ok && r.media.art) || ""
+        if (want === "") { art = ""; artId = ""; artAsked = "" }
+        else if (want !== artId && want !== artAsked) {
+            artAsked = want
+            call({ op: "art" }, function (a) { if (!a) artAsked = "" })
+        }
     }
 
     // Ask the system to show this app (it is already running, so it is only brought to the front).
@@ -169,6 +184,7 @@ Item {
         else if (op === "mute") a.muted = !a.muted
         else if (op === "micmute") a.micMuted = !a.micMuted
         else if (op === "volume") a.volume = value
+        else if (op === "seek") m.pos = value
         else return
         c.media = m; c.audio = a
         state_ = c

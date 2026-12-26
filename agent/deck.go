@@ -39,6 +39,8 @@ type Media struct {
 	Playing bool   `json:"playing"`
 	Pos     int    `json:"pos"` // seconds, 0 when the player does not say
 	Dur     int    `json:"dur"`
+	Seek    bool   `json:"seek"`          // the player lets the position be set
+	Art     string `json:"art,omitempty"` // id of the cover or app picture; the picture itself is asked for with "art"
 }
 
 type request struct {
@@ -167,6 +169,9 @@ func dispatch(r request) map[string]any {
 		if r.ID == "playpause" || r.ID == "next" || r.ID == "prev" {
 			err = mediaKey(r.ID)
 		}
+	case "art":
+	case "seek":
+		err = mediaSeek(max(0, r.Value))
 	case "volume":
 		err = setVolume(max(0, min(100, r.Value)))
 	case "mute":
@@ -202,6 +207,8 @@ func dispatch(r request) map[string]any {
 		"addrs": pairHosts(), // lets the phone find the USB cable address
 	}
 	switch r.Op {
+	case "art":
+		out["art"] = mediaArt()
 	case "notes":
 		out["notes"] = noteList()
 	case "mixer", "appvol", "appmute":
@@ -210,4 +217,10 @@ func dispatch(r request) map[string]any {
 		out["screens"] = screenList()
 	}
 	return out
+}
+
+// Art is the picture for what is playing, as a data address. It is sent only when asked for.
+type Art struct {
+	ID   string `json:"id"`
+	Data string `json:"data"`
 }

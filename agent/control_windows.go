@@ -14,6 +14,7 @@ import (
 	"math"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -282,8 +283,73 @@ function Await($op, $type) { $t = $as.MakeGenericMethod($type).Invoke($null, @($
 $mt = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
 $pt = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties,Windows.Media.Control,ContentType=WindowsRuntime]
 $mgr = Await ($mt::RequestAsync()) $mt
+Add-Type -AssemblyName System.Drawing
+$key = ''; $art = ''; $sent = ''; $data = ''; $n = 0; $icons = @{}; $native = $false
+# at most 192 px, as a data address the phone can show directly
+function Shrink($bytes, $png) {
+  $img = [System.Drawing.Image]::FromStream((New-Object System.IO.MemoryStream(,$bytes)))
+  $k = [Math]::Min(1.0, 192.0 / [Math]::Max($img.Width, $img.Height))
+  $b = New-Object System.Drawing.Bitmap([int]($img.Width * $k), [int]($img.Height * $k))
+  $g = [System.Drawing.Graphics]::FromImage($b); $g.InterpolationMode = 'HighQualityBicubic'
+  $g.DrawImage($img, 0, 0, $b.Width, $b.Height); $g.Dispose(); $img.Dispose()
+  $ms = New-Object System.IO.MemoryStream
+  if ($png) { $b.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $type = 'png' } else { $b.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg); $type = 'jpeg' }
+  $b.Dispose()
+  "data:image/$type;base64," + [Convert]::ToBase64String($ms.ToArray())
+}
+function Cover($p) {
+  if (-not $p.Thumbnail) { return '' }
+  $ras = Await ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType,Windows.Storage.Streams,ContentType=WindowsRuntime])
+  $read = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [type[]]@([Windows.Storage.Streams.IInputStream,Windows.Storage.Streams,ContentType=WindowsRuntime]))
+  $ms = New-Object System.IO.MemoryStream
+  $read.Invoke($null, @($ras)).CopyTo($ms)
+  if ($ms.Length -eq 0) { return '' }
+  Shrink $ms.ToArray() $false
+}
+# no cover: the playing program's own icon
+function AppIcon($id) {
+  if ($icons.ContainsKey($id)) { return $icons[$id] }
+  $out = ''
+  try {
+    if (-not $script:native) { Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $iconCode; $script:native = $true }
+    $path = "shell:AppsFolder\$id"
+    if ($id -like '*.exe') {
+      $proc = Get-Process -Name ($id -replace '\.exe$', '') -ErrorAction SilentlyContinue | Where-Object Path | Select-Object -First 1
+      if ($proc) { $path = $proc.Path }
+    }
+    $bytes = [PcwIcon]::Png($path)
+    if ($bytes) { $out = Shrink $bytes $true }
+  } catch {}
+  $icons[$id] = $out
+  $out
+}
+$iconCode = @"
+using System; using System.Drawing; using System.Drawing.Imaging; using System.IO; using System.Runtime.InteropServices;
+public static class PcwIcon {
+  [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IFactory { [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr bmp); }
+  [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx, cy; }
+  [StructLayout(LayoutKind.Sequential)] struct BITMAP { public int type, w, h, stride; public ushort planes, bpp; public IntPtr bits; }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+  static extern void SHCreateItemFromParsingName(string path, IntPtr bc, [In] ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IFactory item);
+  [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int size, out BITMAP b);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  public static byte[] Png(string name) {
+    Guid iid = typeof(IFactory).GUID; IFactory f; IntPtr h;
+    SHCreateItemFromParsingName(name, IntPtr.Zero, ref iid, out f);
+    SIZE s; s.cx = 192; s.cy = 192;
+    if (f.GetImage(s, 4, out h) != 0) return null;
+    try {
+      BITMAP b; if (GetObject(h, Marshal.SizeOf(typeof(BITMAP)), out b) == 0 || b.bpp != 32 || b.bits == IntPtr.Zero) return null;
+      using (Bitmap v = new Bitmap(b.w, b.h, b.stride, PixelFormat.Format32bppPArgb, b.bits))
+      using (Bitmap c = new Bitmap(v))
+      using (MemoryStream m = new MemoryStream()) { c.RotateFlip(RotateFlipType.RotateNoneFlipY); c.Save(m, ImageFormat.Png); return m.ToArray(); }
+    } finally { DeleteObject(h); }
+  }
+}
+"@
 while ($null -ne ($c = [Console]::In.ReadLine())) {
-  $o = @{ ok = $false; title = ''; artist = ''; playing = $false; pos = 0; dur = 0 }
+  $o = @{ ok = $false; title = ''; artist = ''; playing = $false; pos = 0; dur = 0; seek = $false; art = ''; img = '' }
   try {
     $s = $mgr.GetCurrentSession()
     if ($s) {
@@ -291,15 +357,29 @@ while ($null -ne ($c = [Console]::In.ReadLine())) {
       if ($c -eq 'playpause') { $done = Await ($s.TryTogglePlayPauseAsync()) ([bool]) }
       elseif ($c -eq 'next') { $done = Await ($s.TrySkipNextAsync()) ([bool]) }
       elseif ($c -eq 'prev') { $done = Await ($s.TrySkipPreviousAsync()) ([bool]) }
+      elseif ($c -like 'seek *') { $done = Await ($s.TryChangePlaybackPositionAsync([long]($c.Substring(5)) * 10000000)) ([bool]) }
       if ($c) { Start-Sleep -Milliseconds 300 }
       $p = Await ($s.TryGetMediaPropertiesAsync()) $pt
-      $o = @{ ok = $true; title = [string]$p.Title; artist = [string]$p.Artist; playing = ($s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'); pos = 0; dur = 0 }
+      $o = @{ ok = $true; title = [string]$p.Title; artist = [string]$p.Artist; playing = ($s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'); pos = 0; dur = 0; seek = [bool]$s.GetPlaybackInfo().Controls.IsPlaybackPositionEnabled; art = ''; img = '' }
       try {
         $t = $s.GetTimelineProperties()
         $pos = $t.Position.TotalSeconds
         if ($o.playing) { $pos += ([DateTimeOffset]::Now - $t.LastUpdatedTime).TotalSeconds }
         $o.dur = [int]$t.EndTime.TotalSeconds
         if ($o.dur -gt 0) { $o.pos = [int][Math]::Max(0, [Math]::Min($pos, $o.dur)) }
+      } catch {}
+      try {
+        # a new track, and now and then after it, since some players set the picture late
+        $now = "$($s.SourceAppUserModelId)|$($o.title)|$($o.artist)"
+        if ($now -ne $key -or $n % 5 -eq 0) {
+          $key = $now
+          $data = Cover $p
+          if (-not $data) { $data = AppIcon $s.SourceAppUserModelId }
+          $art = if ($data) { [BitConverter]::ToString([System.Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($data))).Replace('-', '').Substring(0, 12) } else { '' }
+        }
+        $n++
+        $o.art = $art
+        if ($art -ne $sent) { $o.img = $data; $sent = $art }
       } catch {}
       if (-not $done) { $o.ok = $false }
     }
@@ -317,6 +397,7 @@ var (
 	npOut  *bufio.Reader
 	npCmd  *exec.Cmd
 	npBusy bool
+	npArt  Art // the picture last sent by the helper
 )
 
 func npStart() error {
@@ -353,7 +434,20 @@ func mediaState() Media {
 	return npLast
 }
 
-// npAsk sends one line to the helper ("" = just report, or playpause/next/prev) and remembers the answer.
+func mediaArt() Art {
+	npMu.Lock()
+	defer npMu.Unlock()
+	return npArt
+}
+
+func mediaSeek(seconds int) error {
+	if m := npAsk("seek " + strconv.Itoa(seconds)); !m.OK {
+		return errors.New("this player does not allow moving the position")
+	}
+	return nil
+}
+
+// npAsk sends one line to the helper ("" = just report, or playpause/next/prev/seek N) and remembers the answer.
 func npAsk(command string) Media {
 	npPipe.Lock()
 	defer npPipe.Unlock()
@@ -372,7 +466,17 @@ func npAsk(command string) Media {
 		line, err = npOut.ReadString('\n')
 		t.Stop()
 		if err == nil {
-			err = json.Unmarshal([]byte(line), &m)
+			var a struct {
+				Media
+				Img string `json:"img"`
+			}
+			err = json.Unmarshal([]byte(line), &a)
+			m = a.Media
+			if err == nil && a.Img != "" {
+				npMu.Lock()
+				npArt = Art{ID: a.Art, Data: a.Img}
+				npMu.Unlock()
+			}
 		}
 	}
 	if err != nil && npCmd != nil {
