@@ -133,21 +133,26 @@ Item {
     }
     function get(path, ok, fail) {
         var x = new XMLHttpRequest()
-        x.timeout = 4000
-        x.onreadystatechange = function () {
-            if (x.readyState !== 4) return
-            if (x.status === 200) {
+        var finished = false
+        function finish(status, text) {
+            if (finished) return
+            finished = true
+            if (status === 200) {
                 var o
-                try { o = JSON.parse(x.responseText) } catch (e) { fail("Bad reply from PC"); return }
+                try { o = JSON.parse(text) } catch (e) { fail("Bad reply from PC"); return }
                 ok(o)
-            } else if (x.status === 401) fail("Wrong token")
-            else if (x.status === 429) fail("Too many wrong tokens - restart the agent")
-            else if (x.status === 0) fail("Can't reach the PC")
-            else fail("HTTP " + x.status)
+            } else if (status === 401) fail("Wrong token")
+            else if (status === 429) fail("Too many wrong tokens - restart the agent")
+            else if (status === 0) fail("Can't reach the PC")
+            else fail("HTTP " + status)
         }
+        x.onreadystatechange = function () { if (x.readyState === 4) finish(x.status, x.responseText) }
         x.open("GET", url(path))
         x.send()
+        dog.watch(x, 4000, function () { finish(0, ""); x.abort() })
     }
+
+    Watchdog { id: dog }
 
     function push(arr, v) { arr.push(v); if (arr.length > 90) arr.shift() }
 
@@ -225,6 +230,7 @@ Item {
             }
             x.open("GET", "http://" + h + ":" + port + "/api/status?t=" + encodeURIComponent(token))
             x.send()
+            dog.watch(x, 3500, function () { res[i] = false; decide(); x.abort() })
         })
         if (n === 0) cb("")
     }

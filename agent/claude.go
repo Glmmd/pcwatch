@@ -169,6 +169,9 @@ func (s *session) step(text string) {
 	s.Doing = text
 }
 
+// pcOnly marks questions and plan approvals: they need more than yes/no, so only the PC can answer.
+func pcOnly(tool string) bool { return tool == "AskUserQuestion" || tool == "ExitPlanMode" }
+
 // handleHook records the event; for a permission request it may return a decision to print.
 func handleHook(in hookInput, gone <-chan struct{}) []byte {
 	if in.Session == "" {
@@ -193,6 +196,9 @@ func handleHook(in hookInput, gone <-chan struct{}) []byte {
 		dropPrompts(s.ID, "")
 	case "PreToolUse":
 		s.State, s.Tool = "working", in.Tool
+		if pcOnly(in.Tool) {
+			s.State = "waiting" // the phone says so; PostToolUse means it was answered
+		}
 		s.step(stepText(in))
 	case "PostToolUse":
 		s.State, s.Tool = "working", in.Tool
@@ -212,7 +218,7 @@ func handleHook(in hookInput, gone <-chan struct{}) []byte {
 		s.step(stepText(in))
 	}
 	if in.Event != "PermissionRequest" || !approvalsOn() || time.Since(lastSeen) > phoneGone ||
-		in.Tool == "AskUserQuestion" || in.Tool == "ExitPlanMode" { // these need more than yes/no
+		pcOnly(in.Tool) {
 		clMu.Unlock()
 		return nil
 	}

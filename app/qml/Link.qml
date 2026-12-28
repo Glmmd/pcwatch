@@ -19,6 +19,9 @@ Item {
     readonly property var prompts: claude ? claude.prompts : []
     property var seen: ({})          // session id -> last state, to buzz on changes
     property int seenPrompts: 0
+    property var pcWaits: []         // sessions with a question or plan that only the PC can answer
+    property var pcKnown: ({})       // their ids, to buzz once each
+    property var pcHidden: ({})      // ids dismissed on the phone
     property bool polling: false
     property var mixer: []
     property string art: ""          // picture of what is playing, "" = none
@@ -62,17 +65,20 @@ Item {
         var e = C.seal(c, req, Math.round(Date.now() / 1000 + offset))
         var x = new XMLHttpRequest()
         var host = probe || mon.host, sent = gen
-        x.timeout = probe ? 1500 : host !== mon.cfg.host ? 2500 : 5000
-        x.onreadystatechange = function () {
-            if (x.readyState !== 4) return
+        // other commands (reading monitors, for one) can take the PC a while
+        var limit = probe ? 1500 : req.op !== "state" ? 10000 : host !== mon.cfg.host ? 2500 : 5000
+        var finished = false
+        function finish(status, text) {
+            if (finished) return
+            finished = true
             var o = null
-            try { o = JSON.parse(x.responseText) } catch (err) {}
-            if (x.status === 409 && o && o.now && !retried) {   // clocks differ: adopt the PC's and try once more
+            try { o = JSON.parse(text) } catch (err) {}
+            if (status === 409 && o && o.now && !retried) {   // clocks differ: adopt the PC's and try once more
                 offset = o.now - Date.now() / 1000
                 call(req, done, true, probe)
                 return
             }
-            var r = x.status === 200 ? C.open(c, o, e.n) : null
+            var r = status === 200 ? C.open(c, o, e.n) : null
             if (probe) {                     // only a genuine, signed reply switches to the cable
                 if (r) mon.cfg.usbHost = probe
                 if (done) done(r)
@@ -80,17 +86,21 @@ Item {
             }
             if (r) { ok = true; problem = ""; take(r, sent) }
             else {
-                if (x.status === 0 && host !== mon.cfg.host) mon.cfg.usbHost = ""
+                if (status === 0 && host !== mon.cfg.host) mon.cfg.usbHost = ""
                 ok = false
-                problem = x.status === 401 ? "The PC refused this phone - scan the QR code again"
-                        : x.status === 404 ? "The agent on the PC is an old version"
-                        : x.status === 0 ? "Can't reach the PC" : "Bad reply from the PC"
+                problem = status === 401 ? "The PC refused this phone - scan the QR code again"
+                        : status === 404 ? "The agent on the PC is an old version"
+                        : status === 0 ? "Can't reach the PC" : "Bad reply from the PC"
             }
             if (done) done(r)
         }
+        x.onreadystatechange = function () { if (x.readyState === 4) finish(x.status, x.responseText) }
         x.open("POST", "http://" + host + ":" + mon.cfg.port + "/api/s")
         x.send(JSON.stringify(e))
+        dog.watch(x, limit, function () { finish(0, ""); x.abort() })
     }
+
+    Watchdog { id: dog }
 
     function take(r, sent) {
         if (sent !== gen && state_) { r.media = state_.media; r.audio = state_.audio }
@@ -106,15 +116,27 @@ Item {
         }
         if (r.addrs) { var a = r.addrs.join(","); if (mon.cfg.addrs !== a) mon.cfg.addrs = a }
         var buzz = false, list = r.claude.sessions, now = {}
+        var waits = [], known = {}, hidden = {}, newWait = null
         for (var i = 0; i < list.length; i++) {
             var s = list[i], old = seen[s.id]
             now[s.id] = s.state
-            if (old === "working" && (s.state === "done" || s.state === "waiting")) {
+            if (s.state === "waiting" && (s.tool === "AskUserQuestion" || s.tool === "ExitPlanMode")) {
+                waits.push(s)
+                known[s.id] = true
+                if (pcHidden[s.id]) hidden[s.id] = true
+                if (!pcKnown[s.id]) newWait = s
+            } else if (old === "working" && (s.state === "done" || s.state === "waiting")) {
                 buzz = true
                 say(s.project + (s.state === "done" ? " finished" : " is waiting for you"))
             }
         }
         seen = now
+        pcKnown = known; pcHidden = hidden; pcWaits = waits
+        if (newWait) {
+            buzz = true
+            say("Claude is waiting on the PC")
+            if (!mon.appActive) comeForward()
+        }
         var busy = r.claude.prompts.length > 0
         for (var k = 0; k < list.length; k++) if (list[k].state === "working") busy = true
         mon.keepAwake = busy
@@ -125,7 +147,7 @@ Item {
         }
         seenPrompts = r.claude.prompts.length
         if (buzz && mon.cfg.vibrate && mon.buzz) { try { mon.buzz.start() } catch (e) {} }
-        if (asked) Sfx.play("prompt")
+        if (asked || newWait) Sfx.play("prompt")
         else if (buzz) Sfx.play("done")
     }
 
@@ -142,8 +164,15 @@ Item {
 
     // Ask the system to show this app (it is already running, so it is only brought to the front).
     function comeForward() {
-        console.log("pcwatch: coming to the front for a Claude prompt")
+        console.log("pcwatch: coming to the front for Claude")
         Qt.openUrlExternally("appid://pcwatch.mojito/pcwatch/current-user-version")
+    }
+
+    function hideWait(id) {
+        var h = {}, k
+        for (k in pcHidden) h[k] = pcHidden[k]
+        h[id] = true
+        pcHidden = h
     }
 
     function say(t) { toast = t; toastTimer.restart() }

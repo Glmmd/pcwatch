@@ -107,6 +107,9 @@ permission, a full screen appears over any tab with the tool, the project, the e
 choose **Allow once**, **Deny** or **Answer on the PC**. The app comes to the front if it is allowed to keep running
 (see [Keep it on screen](#5-keep-it-on-screen)).
 
+Questions and plan approvals can only be answered on the PC. For those the phone vibrates and shows that Claude is
+waiting on the PC, until you answer there or tap **OK**.
+
 ### More
 
 * **Today & weather**: current weather, rain chance, humidity, wind, UV, sunrise and sunset, the next 24 hours and the
