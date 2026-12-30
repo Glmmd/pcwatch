@@ -169,25 +169,62 @@ func loadConfig() {
 	}
 }
 
+// One reading is taken at a time, in the background. A slow sensor or drive must not hold up the
+// reply: the phone calls the PC offline after two requests without an answer.
 func sample() Status {
 	mu.Lock()
-	defer mu.Unlock()
-	now := time.Now()
-	if now.Sub(lastAt) < 900*time.Millisecond && !lastAt.IsZero() {
+	if !lastAt.IsZero() && time.Since(lastAt) < 900*time.Millisecond {
+		defer mu.Unlock()
 		return last
 	}
+	if pending == nil {
+		pending = make(chan struct{})
+		go refresh(pending)
+	}
+	done, first := pending, lastAt.IsZero()
+	mu.Unlock()
+	if first {
+		<-done // nothing to answer with yet
+	} else {
+		select {
+		case <-done:
+		case <-time.After(sampleWait):
+			noteSlow("answered with the last reading, still waiting for: " + currentStep())
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return last
+}
+
+func refresh(done chan struct{}) {
+	s := collectStatus()
+	mu.Lock()
+	last, lastAt, pending = s, time.Now(), nil
+	mu.Unlock()
+	close(done)
+}
+
+// collectStatus reads everything once. Only refresh calls it, never two at a time.
+func collectStatus() Status {
+	now := time.Now()
 	s := Status{Host: hostName, OS: osName, Battery: -1, At: now.Unix(),
 		Disks: []Disk{}, Temps: []Temp{}, Fans: []Fan{}, Cores: []float64{}}
-	if up, err := host.Uptime(); err == nil {
-		s.Uptime = up
-	}
+	step("uptime", func() {
+		if up, err := host.Uptime(); err == nil {
+			s.Uptime = up
+		}
+	})
 
 	// CPU % is measured since the previous call, so after an idle gap prime it first.
 	if now.Sub(lastAt) > 5*time.Second {
 		_, _ = cpu.Percent(0, true)
 		time.Sleep(400 * time.Millisecond)
 	}
-	if pc, err := cpu.Percent(0, true); err == nil && len(pc) > 0 {
+	var pc []float64
+	var err error
+	step("cpu", func() { pc, err = cpu.Percent(0, true) })
+	if err == nil && len(pc) > 0 {
 		s.Cores = pc
 		var sum float64
 		for _, v := range pc {
@@ -195,13 +232,17 @@ func sample() Status {
 		}
 		s.CPU = sum / float64(len(pc))
 	}
-	if vm, err := mem.VirtualMemory(); err == nil {
-		s.MemTotal, s.MemUsed, s.MemPct = vm.Total, vm.Used, vm.UsedPercent
-	}
-	if sw, err := mem.SwapMemory(); err == nil {
-		s.SwapTotal, s.SwapUsed = sw.Total, sw.Used
-	}
-	if parts, err := disk.Partitions(false); err == nil {
+	step("memory", func() {
+		if vm, err := mem.VirtualMemory(); err == nil {
+			s.MemTotal, s.MemUsed, s.MemPct = vm.Total, vm.Used, vm.UsedPercent
+		}
+		if sw, err := mem.SwapMemory(); err == nil {
+			s.SwapTotal, s.SwapUsed = sw.Total, sw.Used
+		}
+	})
+	var parts []disk.PartitionStat
+	step("drive list", func() { parts, err = disk.Partitions(false) })
+	if err == nil {
 		// One entry per device: btrfs subvolumes and bind mounts show the same drive under many paths
 		// ("/", "/home", "/var/log"...); keep the shortest path for it.
 		byDev := map[string]int{}
@@ -216,13 +257,18 @@ func sample() Status {
 				}
 				continue
 			}
-			if u, err := disk.Usage(p.Mountpoint); err == nil && u.Total > 1<<30 {
+			var u *disk.UsageStat
+			var err error
+			step("drive "+p.Mountpoint, func() { u, err = disk.Usage(p.Mountpoint) })
+			if err == nil && u.Total > 1<<30 {
 				byDev[key] = len(s.Disks)
 				s.Disks = append(s.Disks, Disk{diskName(p.Mountpoint), u.Total, u.Used, u.UsedPercent, p.Mountpoint})
 			}
 		}
 	}
-	if io, err := gnet.IOCounters(false); err == nil && len(io) > 0 {
+	var io []gnet.IOCountersStat
+	step("network", func() { io, err = gnet.IOCounters(false) })
+	if err == nil && len(io) > 0 {
 		rx, tx := io[0].BytesRecv, io[0].BytesSent
 		if !lastNet.IsZero() && now.Sub(lastNet) < 30*time.Second {
 			dt := now.Sub(lastNet).Seconds()
@@ -235,9 +281,8 @@ func sample() Status {
 		}
 		lastRx, lastTx, lastNet = rx, tx, now
 	}
-	readSensors(&s)
-	readBattery(&s)
-	last, lastAt = s, now
+	step("sensors", func() { readSensors(&s) })
+	step("battery", func() { readBattery(&s) })
 	return s
 }
 
@@ -520,8 +565,11 @@ func main() {
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       30 * time.Second,
+		// the phone sometimes sends a request's headers and never its body; waiting for it for ever
+		// keeps one of the app's 6 connections busy, and with all 6 gone it stops talking to us
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 15 * time.Second,
+		IdleTimeout:  30 * time.Second,
 	}
 	// One request per connection. The phone's Qt keeps at most 6 to us and once stopped sending with all
 	// 6 still open (answered, never reused); closing after each reply leaves nothing to pile up.

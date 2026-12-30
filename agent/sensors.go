@@ -43,12 +43,14 @@ func readSensors(s *Status) {
 		}
 		if dGPUSleeping() {
 			// leave a powered-down laptop GPU asleep (nvidia-smi would wake it)
-		} else if t, f, ok := readNvidia(); ok {
+		} else if t, f, ok := timedNvidia(); ok {
 			s.Temps = append(s.Temps, t...)
 			s.Fans = append(s.Fans, f...)
 			src = append(src, "nvidia-smi")
 		}
-		if z := readThermalZones(); len(z) > 0 {
+		var z []Temp
+		step("temperature zones", func() { z = readThermalZones() })
+		if len(z) > 0 {
 			s.Temps = append(s.Temps, z...)
 			src = append(src, "ACPI")
 		}
