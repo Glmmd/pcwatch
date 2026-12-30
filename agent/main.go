@@ -523,6 +523,9 @@ func main() {
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       30 * time.Second,
 	}
+	// One request per connection. The phone's Qt keeps at most 6 to us and once stopped sending with all
+	// 6 still open (answered, never reused); closing after each reply leaves nothing to pile up.
+	srv.SetKeepAlivesEnabled(false)
 	go func() {
 		if err := srv.ListenAndServe(); err != nil {
 			reportFatal(fmt.Sprintf("PC Watch agent could not listen on port %d.\n\n%v\n\nIs it already running? Look for its icon in the system tray.", cfg.Port, err))

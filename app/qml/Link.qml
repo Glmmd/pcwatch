@@ -114,7 +114,7 @@ Item {
             if (!notesOn) { allNotes = []; noteSeq = -1; newestNote = -1 }
             else if (r.notifications.seq !== noteSeq && !r.notes) { noteSeq = r.notifications.seq; call({ op: "notes" }) }
         }
-        if (r.addrs) { var a = r.addrs.join(","); if (mon.cfg.addrs !== a) mon.cfg.addrs = a }
+        if (r.addrs) rememberAddrs(r.addrs)
         var buzz = false, list = r.claude.sessions, now = {}
         var waits = [], known = {}, hidden = {}, newWait = null
         for (var i = 0; i < list.length; i++) {
@@ -149,6 +149,14 @@ Item {
         if (buzz && mon.cfg.vibrate && mon.buzz) { try { mon.buzz.start() } catch (e) {} }
         if (asked || newWait) Sfx.play("prompt")
         else if (buzz) Sfx.play("done")
+    }
+
+    // The PC only lists the cable's address while the cable is in. Keep the last few, or the cable
+    // could only ever be found again by asking over Wi-Fi.
+    function rememberAddrs(now) {
+        var old = mon.cfg.addrs.split(",").filter(function (h) { return /^10\.15\.19\.\d+$/.test(h) && now.indexOf(h) < 0 })
+        var a = now.concat(old.slice(0, 4)).join(",")
+        if (mon.cfg.addrs !== a) mon.cfg.addrs = a
     }
 
     // The picture is big, so it is fetched once per id rather than sent with every poll.

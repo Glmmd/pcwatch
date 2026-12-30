@@ -1,11 +1,10 @@
 import QtQuick 2.12
 import QtMultimedia 5.12
 import Lomiri.Components 1.3
-import "jsQR.js" as QR
 import "."
 
 // Full-screen QR scanner. Camera frames are grabbed from the viewfinder a few times a second
-// and decoded with jsQR (pure JavaScript, no native plugin needed).
+// and decoded with jsQR (pure JavaScript, no native plugin needed) in a worker thread.
 Item {
     id: sp
     property var mon
@@ -108,7 +107,7 @@ Item {
     }
 
     // ---- frame grab + decode ----
-    // viewfinder -> grabToImage (temporary image URL) -> hidden Image -> Canvas pixels -> jsQR
+    // viewfinder -> grabToImage (temporary image URL) -> hidden Image -> Canvas pixels -> jsQR (qrworker.js)
     Image {
         id: snap
         visible: false; cache: false; asynchronous: false
@@ -119,20 +118,30 @@ Item {
     }
     Canvas {
         id: cv
-        width: 400; height: 400; visible: false
+        width: 320; height: 320; visible: false
         renderTarget: Canvas.Image
         property bool want: false
         onPaint: {
             if (!want || snap.status !== Image.Ready) return
             want = false
             var ctx = getContext("2d")
-            ctx.clearRect(0, 0, 400, 400)
-            ctx.drawImage(snap, 0, 0, 400, 400)
-            var d = ctx.getImageData(0, 0, 400, 400)
-            var r = null
-            try { r = QR.decode(d.data, 400, 400) } catch (e) { console.log("pcwatch scan: decoder error " + e) }
-            if (sp.logs++ < 4) console.log("pcwatch scan: decode " + (r ? "hit" : "none"))
-            if (r && r.data) sp.found(r.data)
+            var n = width
+            ctx.clearRect(0, 0, n, n)
+            ctx.drawImage(snap, 0, 0, n, n)
+            var d = ctx.getImageData(0, 0, n, n).data
+            var grey = new Array(n * n)                          // the green channel is enough
+            for (var i = 0; i < n * n; i++) grey[i] = d[i * 4 + 1]
+            decoder.sendMessage({ grey: grey, n: n })
+        }
+    }
+    WorkerScript {
+        id: decoder
+        source: "qrworker.js"
+        onMessage: {
+            if (messageObject.error !== "") console.log("pcwatch scan: decoder error " + messageObject.error)
+            if (sp.logs++ < 4) console.log("pcwatch scan: decode " + (messageObject.text ? "hit" : "none") + " after " + (Date.now() - sp.grabAt) + " ms")
+            if (!sp.visible) return                              // cancelled while it was decoding
+            if (messageObject.text) sp.found(messageObject.text)
             else sp.busy = false
         }
     }
@@ -164,7 +173,7 @@ Item {
     Timer { id: retryTimer; interval: 3000; onTriggered: { sp.msg = ""; sp.ok = false; sp.busy = false } }
 
     Timer {
-        interval: 600; repeat: true
+        interval: 250; repeat: true
         running: sp.visible && sp.camActive
         onTriggered: {
             if (sp.busy) {   // safety: a grab that never came back must not freeze scanning
@@ -178,7 +187,7 @@ Item {
                 sp.lastGrab = res
                 cv.want = true
                 snap.source = res.url
-            }, Qt.size(400, 400))
+            }, Qt.size(cv.width, cv.height))
         }
     }
     onVisibleChanged: if (visible) { msg = ""; ok = false; busy = false }
